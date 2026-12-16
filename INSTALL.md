@@ -244,6 +244,23 @@ the git commit the image was built from.
   *System → RT-AX55*.
 - Command: `rtax55-version` (it is also printed when you log in)
 
+**Update reminder.** The router can ask this project's repository once a
+day whether a newer version exists and tell you on the *Status → Overview*
+page. It reads one small file (`VERSION`); it never downloads or installs
+anything. It is switched off until you switch it on, and it only knows
+where to ask if the image was built from a GitHub copy of the project
+(`git clone` from GitHub); otherwise give it the address yourself.
+
+- Web: *Update reminder* on *System → RT-AX55*: tick *Check once a day*;
+  *Check now* asks right away.
+- Command: `uci set system.updatecheck.enabled=1; uci commit system;
+  reload_config` to switch it on, `rtax55-update-check` to ask now,
+  `rtax55-update-check --status` to see the last answer.
+
+When it reports a newer version: on your PC run `git pull` and
+`./build.sh` in the project folder, then upgrade as described under
+[Upgrading later](#upgrading-later).
+
 The reset button is OpenWrt's standard one: a short press restarts the
 router, holding it for five seconds or more erases all settings.
 

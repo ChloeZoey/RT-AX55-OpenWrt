@@ -151,6 +151,12 @@ as `/etc/rtax55-release`. They are shown:
 | Command on the router | `rtax55-version` (or `cat /etc/rtax55-release`) |
 | Build PC | `tools/version.sh`; `build.sh` prints it at the end |
 
+The router's update reminder (`rtax55-update-check`, off by default)
+compares its own number with the `VERSION` file on the repository's
+default branch. So `VERSION` on that branch must only go up when the
+branch is ready to be built and installed: raise it in the release commit,
+not before.
+
 A release is a commit that changes `VERSION` and `CHANGELOG.md`, tagged
 `v<number>` (for example `v0.1.0`). Builds between releases carry the
 last number and their own commit. No tags exist yet.

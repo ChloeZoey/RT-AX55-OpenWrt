@@ -13,11 +13,21 @@ COMMIT=$(git -C "$ROOT" rev-parse --short=8 HEAD 2>/dev/null) || COMMIT=unknown
 if [ "$COMMIT" != unknown ] && [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
 	COMMIT="$COMMIT-dirty"
 fi
+# the GitHub address of the checkout, for the router's update reminder
+REPO=$(git -C "$ROOT" remote get-url origin 2>/dev/null)
+case "$REPO" in
+git@github.com:*)       REPO="https://github.com/${REPO#git@github.com:}" ;;
+ssh://git@github.com/*) REPO="https://github.com/${REPO#ssh://git@github.com/}" ;;
+https://github.com/*)   ;;
+*)                      REPO= ;;
+esac
+REPO=${REPO%.git}
 case "$1" in
 release)
 	echo "RTAX55_VERSION=\"$VER\""
 	echo "RTAX55_COMMIT=\"$COMMIT\""
 	echo "RTAX55_BUILD_DATE=\"$(date -u +%Y-%m-%d)\""
+	echo "RTAX55_REPO=\"$REPO\""
 	;;
 *)	echo "$VER ($COMMIT)" ;;
 esac

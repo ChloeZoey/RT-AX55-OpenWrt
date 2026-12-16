@@ -5,7 +5,7 @@
 'require uci';
 'require ui';
 
-var SECTIONS = [ 'frontleds', 'wpsbutton', 'wanled', 'lanled' ];
+var SECTIONS = [ 'frontleds', 'wpsbutton', 'wanled', 'lanled', 'updatecheck' ];
 
 function slotText(res) {
 	if (res && res.code === 0 && res.stdout)
@@ -20,6 +20,17 @@ function bootSwitch(toStock) {
 			E('pre', {}, [ text || _('No output.') ]),
 			E('div', { 'class': 'right' }, [
 				E('button', { 'class': 'btn', 'click': function() { location.reload(); } }, [ _('Close') ])
+			])
+		]);
+	}).catch(function(e) { ui.addNotification(null, E('p', {}, [ e.message ])); });
+}
+
+function checkNow() {
+	return fs.exec('/usr/sbin/rtax55-update-check', []).then(function(res) {
+		ui.showModal(_('Update check'), [
+			E('pre', { 'style': 'white-space: pre-wrap' }, [ ((res.stdout || '') + (res.stderr || '')).trim() || _('No output.') ]),
+			E('div', { 'class': 'right' }, [
+				E('button', { 'class': 'btn', 'click': ui.hideModal }, [ _('Close') ])
 			])
 		]);
 	}).catch(function(e) { ui.addNotification(null, E('p', {}, [ e.message ])); });
@@ -94,6 +105,22 @@ return view.extend({
 		o = s.option(form.Value, 'ports', _('Ports'), _('Port names, separated by spaces.'));
 		o.placeholder = 'lan1 lan2 lan3 lan4';
 		o.rmempty = true;
+
+		s = m.section(form.NamedSection, 'updatecheck', 'updatecheck', _('Update reminder'),
+			_('The router can ask the project\'s repository once a day whether a newer version of this port exists, and say so on the Overview page. It only reads one small file; nothing is downloaded or installed. Updating stays a manual step: build the new version on your PC, then upgrade. Switched off, the router contacts nobody for this.'));
+		o = s.option(form.Flag, 'enabled', _('Check once a day'),
+			_('Command: <code>uci set system.updatecheck.enabled=1; uci commit system; reload_config</code>'));
+		o.rmempty = false;
+		o = s.option(form.Value, 'url', _('Address of the VERSION file'),
+			_('Leave empty to use the repository this image was built from. For a copy elsewhere, give the full address of its VERSION file.'));
+		o.placeholder = rel.REPO
+			? rel.REPO.replace('https://github.com/', 'https://raw.githubusercontent.com/') + '/HEAD/VERSION'
+			: _('none: this image was not built from a GitHub copy');
+		o.rmempty = true;
+		o = s.option(form.Button, '_check', _('Check now'),
+			_('Asks once, right away, whether or not the daily check is on. Command: <code>rtax55-update-check</code>'));
+		o.inputtitle = _('Check now');
+		o.onclick = checkNow;
 
 		return m.render().then(function(node) {
 			node.appendChild(E('div', { 'class': 'cbi-section' }, [

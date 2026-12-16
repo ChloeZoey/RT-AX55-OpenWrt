@@ -17,6 +17,8 @@ kernel 6.18.67:
   WPS button does, and an RT-AX55 page in the web interface.
 - Own version number shown in the web interface, at login and by
   `rtax55-version`.
+- Optional update reminder: the router can check this repository's
+  `VERSION` once a day and say so in the web interface (off by default).
 - Experimental and off: 5 GHz radar channels (`dfsoffload`).
 - Not yet run on hardware: `install.sh` and `install-ssh.sh` end to end,
   the boot-slot buttons and `rtax55-boot-stock` without `--show`.

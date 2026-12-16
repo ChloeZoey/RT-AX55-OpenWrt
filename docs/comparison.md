@@ -73,3 +73,6 @@ What the port does send by itself:
   [INSTALL.md](../INSTALL.md#rt-ax55-extras)).
 - **Time.** OpenWrt asks its public NTP pool for the time.
 - **Packages.** Only when you install or update packages yourself.
+- **Update reminder.** Only if you switch it on: once a day the router
+  fetches the `VERSION` file of this project from GitHub, which shows
+  GitHub your address. It is off by default.

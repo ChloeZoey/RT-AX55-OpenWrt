@@ -1,0 +1,83 @@
+#!/bin/sh
+# rtax55-update-check [--daemon|--status]
+# Ask the project's repository whether a newer version of this port exists.
+# The router never installs anything by itself: this only fetches one small
+# text file (VERSION) and remembers the answer for the web interface.
+#
+#   (no argument)  check now and print the result
+#   --status       print the result of the last check, without contacting anyone
+#   --daemon       check five minutes after start, then once a day
+#                  (run by /etc/init.d/updatecheck when the reminder is enabled)
+#
+# Where it asks:  uci system.updatecheck.url (full URL of the VERSION file),
+# else the repository the image was built from (RTAX55_REPO in
+# /etc/rtax55-release).  Result: /tmp/rtax55-update
+OUT=/tmp/rtax55-update
+[ -r /etc/rtax55-release ] && . /etc/rtax55-release
+
+url() {
+	local u r
+	u=$(uci -q get system.updatecheck.url)
+	[ -n "$u" ] && { echo "$u"; return; }
+	case "$RTAX55_REPO" in
+	https://github.com/*)
+		r=${RTAX55_REPO#https://github.com/}
+		echo "https://raw.githubusercontent.com/${r%/}/HEAD/VERSION" ;;
+	esac
+}
+
+# newer A B: true when version A is higher than B (numbers separated by dots)
+newer() {
+	local a="$1" b="$2" x y
+	while [ -n "$a" ] || [ -n "$b" ]; do
+		x=${a%%.*}; y=${b%%.*}
+		case "$a" in *.*) a=${a#*.} ;; *) a= ;; esac
+		case "$b" in *.*) b=${b#*.} ;; *) b= ;; esac
+		x=${x:-0}; y=${y:-0}
+		[ "$x" -gt "$y" ] 2>/dev/null && return 0
+		[ "$x" -lt "$y" ] 2>/dev/null && return 1
+	done
+	return 1
+}
+
+report() {
+	[ -r "$OUT" ] || { echo "No check has run yet."; return; }
+	. "$OUT"
+	case "$UPDATE_STATE" in
+	newer)   echo "Version $UPDATE_LATEST is available; this router runs $RTAX55_VERSION."
+	         echo "To update: on your PC run 'git pull' and './build.sh' in the project folder,"
+	         echo "then follow \"Upgrading later\" in INSTALL.md.${RTAX55_REPO:+ ($RTAX55_REPO)}" ;;
+	current) echo "This router runs the newest version ($RTAX55_VERSION)." ;;
+	nourl)   echo "No address to check: the image was not built from a GitHub copy of the project. Set one on System > RT-AX55." ;;
+	*)       echo "The check failed (no internet, or the address is wrong)." ;;
+	esac
+	echo "Last check: $UPDATE_CHECKED"
+}
+
+check() {
+	local u latest state
+	u=$(url)
+	if [ -z "$u" ]; then
+		state=nourl
+	else
+		latest=$(uclient-fetch -q -T 20 -O - "$u" 2>/dev/null | head -c 32 | tr -cd '0-9.')
+		if [ -z "$latest" ]; then state=failed
+		elif newer "$latest" "$RTAX55_VERSION"; then state=newer
+		else state=current; fi
+	fi
+	{
+		echo "UPDATE_STATE=\"$state\""
+		echo "UPDATE_LATEST=\"$latest\""
+		echo "UPDATE_CHECKED=\"$(date '+%Y-%m-%d %H:%M')\""
+	} > "$OUT.new" && mv "$OUT.new" "$OUT"
+	[ "$state" = newer ] && logger -t updatecheck "version $latest of the RT-AX55 port is available (running $RTAX55_VERSION)"
+}
+
+case "$1" in
+--status) report ;;
+--daemon)
+	sleep 300
+	while :; do check; sleep 86400; done ;;
+"")	check; report ;;
+*)	sed -n 2,11p "$0"; exit 1 ;;
+esac

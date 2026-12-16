@@ -17,7 +17,8 @@ return baseclass.extend({
 		uci.unload('system');
 		return Promise.all([
 			L.resolveDefault(fs.read('/etc/rtax55-release'), ''),
-			uci.load('system')
+			uci.load('system'),
+			L.resolveDefault(fs.read('/tmp/rtax55-update'), '')
 		]);
 	},
 
@@ -28,12 +29,37 @@ return baseclass.extend({
 			if (m) rel[m[1]] = m[2];
 		});
 
+		var upd = {};
+		(data[2] || '').split('\n').forEach(function(line) {
+			var m = line.match(/^UPDATE_([A-Z_]+)="(.*)"$/);
+			if (m) upd[m[1]] = m[2];
+		});
+
+		var update;
+		if (upd.STATE == 'newer')
+			update = E('span', {}, [
+				E('strong', {}, [ _('Version %s is available.').format(upd.LATEST) ]), ' ',
+				_('Build it on your PC (git pull, then ./build.sh) and upgrade as described under "Upgrading later" in INSTALL.md.'), ' ',
+				rel.REPO ? E('a', { 'href': rel.REPO + '/blob/HEAD/INSTALL.md#upgrading-later', 'target': '_blank', 'rel': 'noreferrer' }, [ _('Instructions') ]) : ''
+			]);
+		else if (uci.get('system', 'updatecheck', 'enabled') != '1')
+			update = _('reminder switched off');
+		else if (upd.STATE == 'current')
+			update = _('up to date (checked %s)').format(upd.CHECKED);
+		else if (upd.STATE == 'nourl')
+			update = _('no address to check; set one on System → RT-AX55');
+		else if (upd.STATE == 'failed')
+			update = _('last check failed (%s)').format(upd.CHECKED);
+		else
+			update = _('not checked yet');
+
 		var off = uci.get('system', 'frontleds', 'off') == '1',
 		    act = uci.get('system', 'wpsbutton', 'action') || 'wps',
 		    rows = [
 			[ _('RT-AX55 port version'), rel.VERSION
 				? '%s (commit %s, built %s)'.format(rel.VERSION, rel.COMMIT || '?', rel.BUILD_DATE || '?')
 				: _('unknown') ],
+			[ _('Update'), update ],
 			[ _('Front LEDs'), off ? _('switched off') : _('on') ],
 			[ _('WPS button'), ACTIONS[act] || act ]
 		    ];
