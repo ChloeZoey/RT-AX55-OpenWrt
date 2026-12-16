@@ -203,8 +203,16 @@ WPA3 client on 5 GHz, then WPA3 access point on the same radio: station
 joins. WPA2/WPA3 mixed (`sae-mixed`): station joins once the key management
 list is SAE + WPA-PSK only; the driver's interface carries two suites, and
 with OpenWrt's default three the beacon and the handshake disagree
-(`/etc/uci-defaults/50-bcmbca-wl-akm` edits the Wi-Fi script). Not tested:
-a WPA2-only station on the mixed network; reconnect with a cached key (the
+(`/etc/uci-defaults/50-bcmbca-wl-akm` edits the Wi-Fi script). WPA2-only station on the mixed network (2026-12-16, Nintendo 3DS, 802.11g,
+WPA2-PSK AES): first refused. The 3DS puts a WPS element next to the RSN
+element in its association request; hostapd's handler for driver association
+events takes the WPS element first and, built without WPS (wpad-basic),
+validates it as RSN and drops the station without a log line (it only logs
+"associated"). The shim now removes the WPS element when RSN/WPA is present
+(`stripwps`, on by default); with that the 3DS joins (`auth_alg=open`, 4-way
+handshake completes) next to a WPA3 laptop. The raw request was captured
+with a ucode `nl80211.listener()` on NEW_STATION, since wpad-basic has its
+debug messages compiled out. Not tested: reconnect with a cached key (the
 phone always did a full login). Automatic channel (2026-12-14): `option channel auto` left the 2.4 GHz
 access point down. Two causes. The driver shortens its channel table to what
 its country allows (1 to 11 for US) and the shim only copied flags for the

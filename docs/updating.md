@@ -134,8 +134,11 @@ line in the README.
 
 ## Refresh log
 
-**2026-12-15, to OpenWrt `5e5b4b3dbe` (r39419), kernel 6.18.67** - built
-and emulated, NOT yet run on a router.
+**2026-12-15, to OpenWrt `5e5b4b3dbe` (r39419), kernel 6.18.67** - built,
+emulated, and since 2026-12-16 running on the router: two `sysupgrade`
+runs keeping settings (the second with the generic sequence logic: stock
+at 008, own slot 007 while writing, then 009), WPA3 laptop and WPA2-only
+client join, LEDs as before. Radar channels and buttons not rechecked.
 
 - Done in a separate tree by changing the pins and running `build.sh`,
   which moved the tree (pins of 2026-12-09, kernel 6.18.66) and rebuilt it.
