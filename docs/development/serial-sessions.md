@@ -367,3 +367,6 @@ Network device names (2026-12-16): the WAN jack's device is now `wan`
 (was `eth0`); the switch conduit keeps `eth1`. `bcmbca_sysport.c` takes
 the name from a `label` property in the device tree. Settings kept across
 an upgrade are moved over by `/etc/uci-defaults/61-rtax55-wan-name`.
+Confirmed on the router the same day: after `sysupgrade` the devices are
+`wan` and `eth1`, `network.wan`/`wan6` point at `wan`, internet works, and
+LuCI's port status and the RT-AX55 page and overview box display correctly.
