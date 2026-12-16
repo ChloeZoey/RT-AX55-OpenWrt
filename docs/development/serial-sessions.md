@@ -357,3 +357,8 @@ any channel: that is the driver's user ceiling (`wl txpwr1`: 127 qdBm,
 override off), not the output; `wl txpwr_target_max` gives the real target
 (22 dBm on channel 100, 24.5 dBm on 2.4 GHz channel 6, country US).
 
+Buttons (2026-12-16): a short press of reset reboots the router (OpenWrt's
+`/etc/rc.button/reset`). The WPS button (GPIO 4) reaches procd: with a
+logging script bound over `/etc/rc.button/wps`, two presses gave two
+pressed/released pairs. Its stock action does nothing here because
+wpad-basic has no WPS.

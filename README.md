@@ -57,7 +57,8 @@ it and cannot support it. Use this repository's issue tracker instead.
 - Only firmware version **3.0.0.4.386_53370** has been used as the source
   of the Wi-Fi driver. Other versions may or may not work.
 - Only hardware version **1.0 (HwId B)** has been tested.
-- WPS is untested. AiMesh and other ASUS features do not exist in OpenWrt.
+- WPS does not work: the WPS button is seen by OpenWrt, but the image's
+  access point program (wpad-basic) is built without WPS. AiMesh and other ASUS features do not exist in OpenWrt.
 - The guided installer `install.sh` was assembled from commands that were
   each run by hand during development; the script as a whole has not yet
   been run on a router.
