@@ -99,4 +99,5 @@ chmod -R a+rX "$ROOT/out/tftp"
 
 say "Done"
 ls -l "$ROOT/out/install/rt-ax55-sysupgrade.bin"
+echo "RT-AX55 port version: $("$ROOT/tools/version.sh")"
 echo "Next: ./install.sh  (INSTALL.md, step 4)"

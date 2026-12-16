@@ -40,7 +40,8 @@ return view.extend({
 	load: function() {
 		return Promise.all([
 			L.resolveDefault(fs.exec('/usr/sbin/rtax55-boot-stock', [ '--show' ]), null),
-			uci.load('system')
+			uci.load('system'),
+			L.resolveDefault(fs.read('/etc/rtax55-release'), '')
 		]);
 	},
 
@@ -52,8 +53,17 @@ return view.extend({
 				uci.add('system', name, name);
 		});
 
+		var rel = {};
+		(data[2] || '').split('\n').forEach(function(line) {
+			var mm = line.match(/^RTAX55_([A-Z_]+)="(.*)"$/);
+			if (mm) rel[mm[1]] = mm[2];
+		});
+		var version = rel.VERSION
+			? _('Port version %s (commit %s, built %s).').format(rel.VERSION, rel.COMMIT || '?', rel.BUILD_DATE || '?')
+			: '';
+
 		m = new form.Map('system', _('RT-AX55'),
-			_('Settings that exist only on this router: the front LEDs, the WPS button and the two firmware slots.'));
+			_('Settings that exist only on this router: the front LEDs, the WPS button and the two firmware slots.') + ' ' + version);
 
 		s = m.section(form.NamedSection, 'frontleds', 'frontleds', _('Front LEDs'));
 		o = s.option(form.Flag, 'off', _('Switch all front LEDs off'),

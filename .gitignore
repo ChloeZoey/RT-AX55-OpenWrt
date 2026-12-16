@@ -7,6 +7,8 @@
 !/README.md
 !/INSTALL.md
 !/LICENSE
+!/VERSION
+!/CHANGELOG.md
 !/build.sh
 !/install.sh
 !/install-ssh.sh

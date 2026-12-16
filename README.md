@@ -4,6 +4,10 @@ An unofficial port of [OpenWrt](https://openwrt.org) to the ASUS RT-AX55
 (AX1800, Broadcom BCM6755). It boots from the router's own flash, keeps the
 stock firmware intact as a fallback, and has working Ethernet and Wi-Fi.
 
+Versions of this port are numbered on their own (currently 0.1.0, see
+[CHANGELOG.md](CHANGELOG.md)); the router shows the number and the commit
+it was built from.
+
 This is a hobby project, developed and tested on **one** router. It is not
 part of OpenWrt and is not supported by OpenWrt, ASUS or Broadcom.
 **Please do not contact those companies or the OpenWrt community (forum,

@@ -237,6 +237,13 @@ and the OpenWrt slot and has two buttons, *Start stock firmware next* and
 numbers. Read [Going back to stock](#going-back-to-stock) before using
 them: the stock firmware erases OpenWrt's settings when it starts.
 
+**Which version is this?** The port has its own version number, next to
+the git commit the image was built from.
+
+- Web: the "RT-AX55" box on *Status → Overview*, and the top of
+  *System → RT-AX55*.
+- Command: `rtax55-version` (it is also printed when you log in)
+
 The reset button is OpenWrt's standard one: a short press restarts the
 router, holding it for five seconds or more erases all settings.
 

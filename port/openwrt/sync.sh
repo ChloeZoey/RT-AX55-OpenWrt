@@ -17,4 +17,6 @@ cp "$PORT/drivers/bcmbca_sysport.c" "$T/files/drivers/net/ethernet/broadcom/"
 cp "$PORT/drivers/bcmbca_vpci.c" "$T/files/drivers/pci/controller/"
 rm -rf "$OWRT/package/kernel/bcmbca-wl-support"
 cp -r "$HERE/package/bcmbca-wl-support" "$OWRT/package/kernel/"
-echo "synced to $T"
+# this port's own version, shown in LuCI and at login (tools/version.sh)
+"$PORT/../tools/version.sh" release > "$T/base-files/etc/rtax55-release"
+echo "synced to $T ($("$PORT/../tools/version.sh"))"

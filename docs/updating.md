@@ -51,8 +51,8 @@ kernel fix that matters for a router (network stack, netfilter, Wi-Fi).
 4. Hardware check on a router, by `sysupgrade` keeping settings: boots,
    both radios up, a WPA3 and a WPA2 client join, WAN works, LEDs, settings
    kept, `logread` free of new errors.
-5. Tag the commit (`YYYY.MM.N`) with a short change list, and update a
-   "last refreshed" line in the README.
+5. Raise the number in `VERSION`, add the change list to `CHANGELOG.md`,
+   commit, and tag that commit `v` + the number (see "Versions" below).
 
 Step 4 cannot be skipped: the emulator cannot run the vendor driver's
 radio code.
@@ -121,8 +121,39 @@ erases OpenWrt's settings.
 - `tools/check-akm-edit.sh`, run by `build.sh`, stops the build if the
   `wl-akm.defaults` edit no longer fits OpenWrt's Wi-Fi script.
 
-Still missing: release tags with a change list, and a "last refreshed"
-line in the README.
+- `tools/version.sh` prints the port's own version (next section).
+
+## Versions
+
+The port has its own version, independent of OpenWrt's, the kernel's and
+ASUS's. It has two parts:
+
+- **A number**, kept in the `VERSION` file: `MAJOR.MINOR.PATCH`.
+  - PATCH goes up for fixes and for a routine refresh (new pins) that
+    changes nothing a user has to know about.
+  - MINOR goes up when something is added or changes for the user: a new
+    setting, a renamed network device, a different default.
+  - MAJOR stays 0 until both installers have been run on real hardware
+    by someone other than the author; 1.0.0 is the first version meant
+    for other people's routers.
+- **The git commit** the image was built from (first 8 characters), with
+  `-dirty` added when files differed from that commit, or `unknown` when
+  the source was not a git checkout. The number says what was intended;
+  the commit says exactly what was built.
+
+`port/openwrt/sync.sh` writes both, plus the build date, into the image
+as `/etc/rtax55-release`. They are shown:
+
+| Where | How |
+|---|---|
+| Web interface | Status -> Overview, "RT-AX55" box under "System"; System -> RT-AX55 |
+| SSH or serial login | a line under OpenWrt's banner |
+| Command on the router | `rtax55-version` (or `cat /etc/rtax55-release`) |
+| Build PC | `tools/version.sh`; `build.sh` prints it at the end |
+
+A release is a commit that changes `VERSION` and `CHANGELOG.md`, tagged
+`v<number>` (for example `v0.1.0`). Builds between releases carry the
+last number and their own commit. No tags exist yet.
 
 ## Limits
 

@@ -4,6 +4,7 @@
 		"read": {
 			"uci": [ "system" ],
 			"file": {
+				"/etc/rtax55-release": [ "read" ],
 				"/usr/sbin/rtax55-boot-stock --show": [ "exec" ]
 			}
 		},

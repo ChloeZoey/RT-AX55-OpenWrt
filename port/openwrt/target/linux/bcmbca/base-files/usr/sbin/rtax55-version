@@ -1,0 +1,5 @@
+#!/bin/sh
+# Print the version of the RT-AX55 port this image was built from.
+[ -r /etc/rtax55-release ] || { echo unknown; exit 1; }
+. /etc/rtax55-release
+echo "$RTAX55_VERSION (commit $RTAX55_COMMIT, built $RTAX55_BUILD_DATE)"

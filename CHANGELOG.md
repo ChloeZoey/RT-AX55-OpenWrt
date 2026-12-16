@@ -1,0 +1,22 @@
+# Changes
+
+Versions of this port (see `docs/updating.md`, "Versions"). They are
+separate from OpenWrt's and ASUS's version numbers.
+
+## 0.1.0 (not yet tagged)
+
+First numbered version. State on 2026-12-16, on OpenWrt `main` r39419,
+kernel 6.18.67:
+
+- Boots from flash next to the stock firmware; `sysupgrade` keeps settings
+  and works out the boot sequence numbers from the stock slot.
+- Ethernet (WAN device is named `wan`), Wi-Fi access point and client on
+  both bands with WPA2, WPA3 and mixed mode; stations that send a WPS
+  element with their request (Nintendo 3DS) can join.
+- Front LEDs like stock, a switch to turn them off, a choice of what the
+  WPS button does, and an RT-AX55 page in the web interface.
+- Own version number shown in the web interface, at login and by
+  `rtax55-version`.
+- Experimental and off: 5 GHz radar channels (`dfsoffload`).
+- Not yet run on hardware: `install.sh` and `install-ssh.sh` end to end,
+  the boot-slot buttons and `rtax55-boot-stock` without `--show`.
