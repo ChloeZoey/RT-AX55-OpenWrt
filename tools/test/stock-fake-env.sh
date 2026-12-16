@@ -34,23 +34,33 @@ mkenv() { # ACTIVE_SEQ SPARE(full|empty) BOOTED(First|Second) MODEL
 	EOT
 	cat > $E/tmp/stub/ubiattach <<-'EOT'
 	#!/bin/sh
-	[ "$1" = -m ] && [ "$2" = 1 ] || exit 1
-	[ "$(cat /tmp/state/spare)" = full ] || { echo "ubiattach: error!: cannot attach mtd1" >&2; exit 1; }
-	cp -r /tmp/state/ubi3tmpl/sys/* /sys/class/ubi/; cp /tmp/state/ubi3tmpl/dev/* /dev/
-	echo attached >> /tmp/state/log
+	# mtd1 (rootfs_update) is the read-only view, mtd5 (image_update) the writable one
+	[ "$1" = -m ] || exit 1
+	case "$2" in 1|5) ;; *) exit 1;; esac
+	[ -d /sys/class/ubi/ubi3 ] && { echo "ubiattach: error!: already attached" >&2; exit 1; }
+	[ "$(cat /tmp/state/spare)" = full ] || { echo "ubiattach: error!: cannot attach mtd$2" >&2; exit 1; }
+	if [ -d /tmp/state/after ]; then cp -r /tmp/state/after/sys/* /sys/class/ubi/; cp /tmp/state/after/dev/* /dev/
+	else cp -r /tmp/state/ubi3tmpl/sys/* /sys/class/ubi/; cp /tmp/state/ubi3tmpl/dev/* /dev/; fi
+	echo $2 > /sys/class/ubi/ubi3/mtd_num
+	echo "attached mtd$2" >> /tmp/state/log
 	EOT
 	cat > $E/tmp/stub/ubidetach <<-'EOT'
 	#!/bin/sh
-	mkdir -p /tmp/state/after; cp /dev/ubi3_* /tmp/state/after/ 2>/dev/null; cp -r /sys/class/ubi/ubi3_* /tmp/state/after/ 2>/dev/null
+	[ -d /sys/class/ubi/ubi3 ] || exit 1
+	[ "$(cat /sys/class/ubi/ubi3/mtd_num)" = "$2" ] || exit 1
+	rm -rf /tmp/state/after; mkdir -p /tmp/state/after/sys /tmp/state/after/dev
+	cp /dev/ubi3_* /tmp/state/after/dev/ 2>/dev/null; cp -r /sys/class/ubi/ubi3 /sys/class/ubi/ubi3_* /tmp/state/after/sys/ 2>/dev/null
 	rm -rf /sys/class/ubi/ubi3 /sys/class/ubi/ubi3_* /dev/ubi3_*; echo detached >> /tmp/state/log
 	EOT
 	cat > $E/tmp/stub/ubirsvol <<-'EOT'
 	#!/bin/sh
 	# ubirsvol /dev/ubiX -n ID -s BYTES
+	[ "$(cat /sys/class/ubi/${1##*/}/mtd_num)" = 5 ] || { echo "ubirsvol: error!: cannot UBI resize volume"; echo "          error 30 (Read-only file system)"; exit 1; } >&2
 	echo $(( $5 / 126976 )) > /sys/class/ubi/${1##*/}_$3/reserved_ebs; echo "rsvol $3 $(( $5 / 126976 ))" >> /tmp/state/log
 	EOT
 	cat > $E/tmp/stub/ubiupdatevol <<-'EOT'
 	#!/bin/sh
+	[ "$(cat /sys/class/ubi/${1%_*}/mtd_num 2>/dev/null || cat /sys/class/ubi/$(basename ${1%_*})/mtd_num)" = 5 ] || { echo "ubiupdatevol: error 30 (Read-only file system)" >&2; exit 1; }
 	v=${1##*/}; need=$(( ($(wc -c < "$2") + 126975) / 126976 ))
 	[ $need -le $(cat /sys/class/ubi/$v/reserved_ebs) ] || { echo "ubiupdatevol: volume too small" >&2; exit 1; }
 	cat "$2" > $1; echo "update $(cat /sys/class/ubi/$v/name)" >> /tmp/state/log

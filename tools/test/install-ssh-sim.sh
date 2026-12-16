@@ -49,7 +49,7 @@ wrote() { grep -q -E "update|rsvol" $E/tmp/state/log 2>/dev/null; }
 run "check only"        "8 full First RT-AX55"  ""           check ''                0 "Check passed"
 wrote && { echo "FAIL: check wrote something"; FAIL=1; }
 run "install"           "8 full First RT-AX55"  ""           ""    'yes\nyes\nyes\n' 0 "OpenWrt is installed"
-[ "$(dd if=$E/tmp/state/after/ubi3_2 bs=1 skip=58 count=3 2>/dev/null)" = 009 ] && cmp -s $E/tmp/state/after/ubi3_0 "$I/root.squashfs" || { echo "FAIL: spare slot content after install"; FAIL=1; }
+[ "$(dd if=$E/tmp/state/after/dev/ubi3_2 bs=1 skip=58 count=3 2>/dev/null)" = 009 ] && cmp -s $E/tmp/state/after/dev/ubi3_0 "$I/root.squashfs" || { echo "FAIL: spare slot content after install"; FAIL=1; }
 run "decline the write" "8 full First RT-AX55"  ""           ""    'no\n'            1 "not confirmed"
 wrote && { echo "FAIL: declined run wrote something"; FAIL=1; }
 run "stock in 2nd slot" "8 full Second RT-AX55" ""           ""    'yes\n'           1 "cannot be installed this way"

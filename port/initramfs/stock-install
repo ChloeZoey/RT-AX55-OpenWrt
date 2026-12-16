@@ -10,6 +10,11 @@
 # volumes, and gives it the running slot's sequence number plus one.  The
 # running slot is only read.  slot-install must be in the same directory.
 #
+# The stock kernel lists every slot twice: "rootfs_update" is a read-only
+# view of the spare slot (UBI attached through it refuses to write), and
+# "image_update" is the writable one the vendor's own flasher uses.  The
+# checks read through the first, the installation writes through the second.
+#
 # Refuses unless: the model is RT-AX55, the stock firmware runs from the
 # first slot (OpenWrt's device tree expects itself in the second), and the
 # other slot holds a firmware image.
@@ -53,13 +58,24 @@ else
 	case "$B" in First*) ;; Second*) SECOND_ACTIVE=1;; *) no "cannot tell which slot the stock firmware runs from";; esac
 fi
 [ -z "$SECOND_ACTIVE" ] || no "the stock firmware runs from the SECOND slot. Install the stock firmware once more from the ASUS web interface (Administration > Firmware Upgrade, same file); that should move it to the first slot. Then run this again."
-echo "stock firmware runs from the first slot (mtd$A); spare slot is mtd$I"
+W=$(mtdnum image_update)
+[ -n "$W" ] || no "the flash layout has no writable view of the spare slot (image_update)"
+[ "$(sed -n "s/^mtd$W: \([0-9a-f]*\) .*/\1/p" /proc/mtd)" = 03300000 ] || no "image_update has an unexpected size"
+if [ -f /sys/class/mtd/mtd$W/offset ]; then
+	[ "$(cat /sys/class/mtd/mtd$W/offset)" = "$(cat /sys/class/mtd/mtd$I/offset)" ] || no "image_update is not the spare slot"
+fi
+if [ -f /sys/class/mtd/mtd$W/flags ]; then
+	[ $(( $(cat /sys/class/mtd/mtd$W/flags) & 0x400 )) != 0 ] || no "the spare slot is write-protected in this firmware (mtd$W flags $(cat /sys/class/mtd/mtd$W/flags))"
+fi
+echo "stock firmware runs from the first slot (mtd$A); spare slot is mtd$I, written through mtd$W"
 
 ubi_of $A || no "the running slot is not a UBI device"
 V=$(seq_of $U); is_seq "$V" || no "the running slot's sequence number cannot be read"
 echo "running slot sequence: $V"
 
 ATT=
+# a previous attempt may have left the writable view attached
+ubi_of $W && { ubidetach -m $W >/dev/null 2>&1; sleep 1; }
 ubi_of $I || { ubiattach -m $I >/dev/null 2>&1 && ATT=1; sleep 1; ubi_of $I; } || no "the spare slot holds no firmware image. Install the stock firmware once more from the ASUS web interface, then run this again."
 detach() { [ -z "$ATT" ] || ubidetach -m $I >/dev/null 2>&1; }
 HAVE=$(cat /sys/class/ubi/${U}_*/name 2>/dev/null | tr '\n' ' ')
@@ -81,11 +97,16 @@ n=${V#0}; n=${n#0}; NEW=$(( (${n:-0} + 1) % 1000 ))
 dd if="$TAB" of=/tmp/METADATA.new bs=97 skip=$NEW count=1 2>/dev/null
 N=$(dd if=/tmp/METADATA.new bs=1 skip=58 count=3 2>/dev/null)
 is_seq "$N" || { detach; no "no slot state record for sequence $NEW"; }
-echo "installing OpenWrt into mtd$I as sequence $N"
-if /bin/sh "$HERE/slot-install" $I "$FS" /tmp/METADATA.new "$RT"; then
-	sync; ubidetach -m $I >/dev/null 2>&1
+# let go of the read-only view (also one left by an earlier attempt), then
+# attach the same flash through the writable one
+ubidetach -m $I >/dev/null 2>&1; sleep 1
+ubi_of $I && no "the spare slot is in use and cannot be released"
+echo "installing OpenWrt into mtd$W as sequence $N"
+if /bin/sh "$HERE/slot-install" $W "$FS" /tmp/METADATA.new "$RT"; then
+	sync; ubidetach -m $W >/dev/null 2>&1
 	echo "STOCK-INSTALL OK"
 else
+	ubidetach -m $W >/dev/null 2>&1
 	echo "STOCK-INSTALL FAILED (the spare slot is only marked bootable as the last step; the stock firmware still starts)"
 	exit 1
 fi

@@ -33,7 +33,7 @@ mkenv 8 full First RT-AX55; rc=0; run check || rc=$?; expect "check passes" 0 $r
 [ ! -d $E/tmp/state/after ] || ! grep -q update $E/tmp/state/log; expect "check wrote nothing" 0 $?
 echo "== 2. install on the same"
 rc=0; run install filestruct.bin root.squashfs seqtable.bin || rc=$?; expect "install passes" 0 $rc
-A=$E/tmp/state/after
+A=$E/tmp/state/after/dev
 [ "$(dd if=$A/ubi3_2 bs=1 skip=58 count=3 2>/dev/null)" = 009 ] && cmp -s $A/ubi3_1 $A/ubi3_2; expect "spare slot is at 009 in both records" 0 $?
 cmp -s $A/ubi3_3 "$I/filestruct.bin" && cmp -s $A/ubi3_0 "$I/root.squashfs"; expect "boot files and root filesystem written" 0 $?
 [ "$(dd if=$E/dev/ubi0_2 bs=1 skip=58 count=3 2>/dev/null)" = 008 ]; expect "running slot still 008" 0 $?
@@ -47,5 +47,5 @@ echo "== 5. other model"
 mkenv 8 full First RT-AX56U; rc=0; run install filestruct.bin root.squashfs seqtable.bin || rc=$?; expect "refused" 1 $rc; grep -q "^REFUSED" "$W/last.out"; expect "with a reason" 0 $?
 echo "== 6. running slot at 999 (wrap)"
 mkenv 999 full First RT-AX55; rc=0; run install filestruct.bin root.squashfs seqtable.bin || rc=$?; expect "install passes" 0 $rc
-[ "$(dd if=$E/tmp/state/after/ubi3_2 bs=1 skip=58 count=3 2>/dev/null)" = 000 ]; expect "spare slot at 000" 0 $?
+[ "$(dd if=$E/tmp/state/after/dev/ubi3_2 bs=1 skip=58 count=3 2>/dev/null)" = 000 ]; expect "spare slot at 000" 0 $?
 [ $FAIL = 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }
