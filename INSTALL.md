@@ -2,8 +2,9 @@
 
 Plan for an afternoon. Most of the time is the PC compiling by itself.
 
-**Difficulty:** you need to open the router, connect three wires to its
-circuit board, and type commands in a Linux terminal. If that is new to
+**Difficulty:** you need to open the router, solder a pin header onto its
+circuit board, connect three wires to it, and type commands in a Linux
+terminal. If that is new to
 you, read the whole page once before starting.
 
 **Safety net:** until step 5 writes to the router, switching it off and on
@@ -19,6 +20,8 @@ there in the other firmware slot (see "Going back to stock").
 - A **3.3 V USB serial adapter** (often sold as "USB to TTL", with a
   CP2102, CH340 or FT232 chip) and three jumper wires. **Not** an RS-232
   adapter and not a 5 V one: either can destroy the router's serial port.
+- A soldering iron, solder and a 4-pin header strip (2.54 mm pitch): the
+  router's serial port has no header fitted, so you solder one on.
 - A network port on the PC that you can dedicate to the router for an hour.
   A USB network adapter is ideal, because your normal connection keeps
   working.
@@ -71,10 +74,15 @@ your calibration. They are for your router only. Do not upload them.
 
 ## Step 4: connect the serial adapter
 
-Unplug the router's power. Open the case and find the 4-pin serial header
-on the circuit board.
+Unplug the router's power. Open the case and find the row of four serial
+contacts on the circuit board.
 
-> The header's position and pin order are not documented in this guide
+**You will need to solder.** The board comes without a pin header: the
+serial port is only four empty solder points. Solder a 4-pin header (2.54
+mm pitch) onto them, or at least three wires, before you can connect the
+adapter.
+
+> The contacts' position and pin order are not documented in this guide
 > yet. Until they are, identify the pins with a multimeter or from photos
 > of the RT-AX55 board on the OpenWrt forum or wiki before connecting
 > anything.

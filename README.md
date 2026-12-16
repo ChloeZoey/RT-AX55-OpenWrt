@@ -5,12 +5,19 @@ An unofficial port of [OpenWrt](https://openwrt.org) to the ASUS RT-AX55
 stock firmware intact as a fallback, and has working Ethernet and Wi-Fi.
 
 This is a hobby project, developed and tested on **one** router. It is not
-part of OpenWrt and is not supported by OpenWrt or ASUS.
+part of OpenWrt and is not supported by OpenWrt, ASUS or Broadcom.
+**Please do not contact those companies or the OpenWrt community (forum,
+bug tracker, mailing lists, chat) for help with it.** They did not make
+it and cannot support it. Use this repository's issue tracker instead.
 
 > **Read this first**
 >
+> - **This port was mostly vibecoded with an AI model (Claude Fable 5.2).**
+>   Most of the code, scripts and documentation were written by the model
+>   and have had little human review. Expect mistakes, and read what a
+>   script does before you let it write to your router.
 > - Installing needs a **serial adapter wired to the router's circuit
->   board**. A network-only installer (`install-ssh.sh`) exists but has
+>   board**, and you have to **solder a pin header** onto the board for it. A network-only installer (`install-ssh.sh`) exists but has
 >   not been tested on a router yet.
 > - You have to **build the firmware yourself** on a Linux PC. No ready-made
 >   image can be offered, because the Wi-Fi driver belongs to Broadcom and
@@ -105,3 +112,8 @@ sources say so in their headers.
 
 ASUS and Broadcom are trademarks of their owners. This project is not
 affiliated with either company or with the OpenWrt project.
+
+**Do not ask ASUS, Broadcom or the OpenWrt project and its community for
+help with this port.** None of them had any part in it, and a router
+running it is outside what they support. Questions and bug reports belong
+in this repository's issue tracker.
