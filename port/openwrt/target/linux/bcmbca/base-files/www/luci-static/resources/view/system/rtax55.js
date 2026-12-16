@@ -30,7 +30,7 @@ function checkNow() {
 		ui.showModal(_('Update check'), [
 			E('pre', { 'style': 'white-space: pre-wrap' }, [ ((res.stdout || '') + (res.stderr || '')).trim() || _('No output.') ]),
 			E('div', { 'class': 'right' }, [
-				E('button', { 'class': 'btn', 'click': ui.hideModal }, [ _('Close') ])
+				E('button', { 'class': 'btn', 'click': function() { location.reload(); } }, [ _('Close') ])
 			])
 		]);
 	}).catch(function(e) { ui.addNotification(null, E('p', {}, [ e.message ])); });
@@ -52,7 +52,8 @@ return view.extend({
 		return Promise.all([
 			L.resolveDefault(fs.exec('/usr/sbin/rtax55-boot-stock', [ '--show' ]), null),
 			uci.load('system'),
-			L.resolveDefault(fs.read('/etc/rtax55-release'), '')
+			L.resolveDefault(fs.read('/etc/rtax55-release'), ''),
+			L.resolveDefault(fs.read('/tmp/rtax55-update'), '')
 		]);
 	},
 
@@ -69,12 +70,56 @@ return view.extend({
 			var mm = line.match(/^RTAX55_([A-Z_]+)="(.*)"$/);
 			if (mm) rel[mm[1]] = mm[2];
 		});
-		var version = rel.VERSION
-			? _('Port version %s (commit %s, built %s).').format(rel.VERSION, rel.COMMIT || '?', rel.BUILD_DATE || '?')
-			: '';
+		var upd = {};
+		(data[3] || '').split('\n').forEach(function(line) {
+			var mm = line.match(/^UPDATE_([A-Z_]+)="(.*)"$/);
+			if (mm) upd[mm[1]] = mm[2];
+		});
+
+		var updateText;
+		if (upd.STATE == 'newer')
+			updateText = E('strong', {}, [ _('version %s is available').format(upd.LATEST) ]);
+		else if (uci.get('system', 'updatecheck', 'enabled') != '1')
+			updateText = _('reminder switched off (see "Update reminder" below)');
+		else if (upd.STATE == 'current')
+			updateText = _('up to date (checked %s)').format(upd.CHECKED);
+		else if (upd.STATE == 'nourl')
+			updateText = _('no address to check (see "Update reminder" below)');
+		else if (upd.STATE == 'failed')
+			updateText = _('last check failed (%s)').format(upd.CHECKED);
+		else
+			updateText = _('not checked yet');
+
+		var row = function(label, value) {
+			return E('tr', { 'class': 'tr' }, [
+				E('td', { 'class': 'td left', 'width': '33%' }, [ label ]),
+				E('td', { 'class': 'td left' }, [ value ])
+			]);
+		};
+
+		var versionBox = E('div', { 'class': 'cbi-section' }, [
+			E('h3', {}, [ _('Version') ]),
+			E('p', { 'style': 'font-size: 1.6em; margin: .3em 0 .6em 0' }, [
+				_('RT-AX55 port'), ' ', E('strong', {}, [ rel.VERSION || _('unknown') ])
+			]),
+			E('table', { 'class': 'table' }, [
+				row(_('Built from commit'), E('code', {}, [ rel.COMMIT || '?' ])),
+				row(_('Built on'), rel.BUILD_DATE || '?'),
+				row(_('Update'), updateText)
+			])
+		]);
+
+		var updateNotice = (upd.STATE == 'newer') ? E('div', { 'class': 'alert-message warning' }, [
+			E('h4', {}, [ _('Update available: version %s').format(upd.LATEST) ]),
+			E('p', {}, [
+				_('This router runs version %s of the RT-AX55 port.').format(rel.VERSION || '?'), ' ',
+				_('To update, run "git pull" and "./build.sh" in the project folder on your PC, then upgrade as described under "Upgrading later" in INSTALL.md.'), ' ',
+				rel.REPO ? E('a', { 'href': rel.REPO + '/blob/HEAD/INSTALL.md#upgrading-later', 'target': '_blank', 'rel': 'noreferrer' }, [ _('Open the instructions') ]) : ''
+			])
+		]) : null;
 
 		m = new form.Map('system', _('RT-AX55'),
-			_('Settings that exist only on this router: the front LEDs, the WPS button and the two firmware slots.') + ' ' + version);
+			_('Settings that exist only on this router: the front LEDs, the WPS button and the two firmware slots.'));
 
 		s = m.section(form.NamedSection, 'frontleds', 'frontleds', _('Front LEDs'));
 		o = s.option(form.Flag, 'off', _('Switch all front LEDs off'),
@@ -123,6 +168,12 @@ return view.extend({
 		o.onclick = checkNow;
 
 		return m.render().then(function(node) {
+			var first = node.querySelector('.cbi-section');
+			if (first) {
+				first.parentNode.insertBefore(versionBox, first);
+				if (updateNotice)
+					versionBox.parentNode.insertBefore(updateNotice, versionBox);
+			}
 			node.appendChild(E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, [ _('Firmware slots') ]),
 				E('div', { 'class': 'cbi-section-descr' }, [

@@ -240,8 +240,8 @@ them: the stock firmware erases OpenWrt's settings when it starts.
 **Which version is this?** The port has its own version number, next to
 the git commit the image was built from.
 
-- Web: the "RT-AX55" box on *Status → Overview*, and the top of
-  *System → RT-AX55*.
+- Web: the "Version" block at the top of *System → RT-AX55*, and the
+  "RT-AX55" box on *Status → Overview*.
 - Command: `rtax55-version` (it is also printed when you log in)
 
 **Update reminder.** The router can ask this project's repository once a
@@ -257,7 +257,8 @@ where to ask if the image was built from a GitHub copy of the project
   reload_config` to switch it on, `rtax55-update-check` to ask now,
   `rtax55-update-check --status` to see the last answer.
 
-When it reports a newer version: on your PC run `git pull` and
+A newer version shows as a highlighted "Update available" notice on both
+of those pages. When it reports a newer version: on your PC run `git pull` and
 `./build.sh` in the project folder, then upgrade as described under
 [Upgrading later](#upgrading-later).
 

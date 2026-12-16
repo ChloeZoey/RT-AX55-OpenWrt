@@ -35,13 +35,18 @@ return baseclass.extend({
 			if (m) upd[m[1]] = m[2];
 		});
 
-		var update;
-		if (upd.STATE == 'newer')
-			update = E('span', {}, [
-				E('strong', {}, [ _('Version %s is available.').format(upd.LATEST) ]), ' ',
-				_('Build it on your PC (git pull, then ./build.sh) and upgrade as described under "Upgrading later" in INSTALL.md.'), ' ',
-				rel.REPO ? E('a', { 'href': rel.REPO + '/blob/HEAD/INSTALL.md#upgrading-later', 'target': '_blank', 'rel': 'noreferrer' }, [ _('Instructions') ]) : ''
+		var update, notice = null;
+		if (upd.STATE == 'newer') {
+			update = E('strong', {}, [ _('version %s is available').format(upd.LATEST) ]);
+			notice = E('div', { 'class': 'alert-message warning' }, [
+				E('h4', {}, [ _('Update available: version %s').format(upd.LATEST) ]),
+				E('p', {}, [
+					_('This router runs version %s of the RT-AX55 port.').format(rel.VERSION || '?'), ' ',
+					_('To update, run "git pull" and "./build.sh" in the project folder on your PC, then upgrade as described under "Upgrading later" in INSTALL.md.'), ' ',
+					rel.REPO ? E('a', { 'href': rel.REPO + '/blob/HEAD/INSTALL.md#upgrading-later', 'target': '_blank', 'rel': 'noreferrer' }, [ _('Open the instructions') ]) : ''
+				])
 			]);
+		}
 		else if (uci.get('system', 'updatecheck', 'enabled') != '1')
 			update = _('reminder switched off');
 		else if (upd.STATE == 'current')
@@ -71,6 +76,6 @@ return baseclass.extend({
 			]);
 		}));
 
-		return table;
+		return notice ? E('div', {}, [ notice, table ]) : table;
 	}
 });
