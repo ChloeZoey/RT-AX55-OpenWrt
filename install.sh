@@ -48,7 +48,7 @@ say "Step 2 of 4: start the installer from memory (nothing is written yet)"
 $C expect "$LOG" 120 "Please press Enter" "r 192.168.1.100:inst.elf" >/dev/null
 seen "Please press Enter" || die "the installer did not start. If the log shows 'command status = -18' the router could not reach the PC: check the WAN cable and 'sudo tools/tftp-lab.sh up'. Switch the router off and on to return to stock."
 $C log "$LOG" ${SETTLE:-20}		# let the installer finish starting
-$C send "$LOG" 4 "" "dmesg -n 1; nft flush ruleset; ifconfig eth0 192.168.1.2 up; sleep 3; cd /tmp" >/dev/null || die "the router restarted unexpectedly"
+$C send "$LOG" 4 "" "dmesg -n 1; nft flush ruleset; { ifconfig wan 192.168.1.2 up 2>/dev/null || ifconfig eth0 192.168.1.2 up; }; sleep 3; cd /tmp" >/dev/null || die "the router restarted unexpectedly"
 
 say "Step 3 of 4: write OpenWrt into firmware slot 2"
 echo "This replaces whatever is in the router's SECOND firmware slot (normally an"

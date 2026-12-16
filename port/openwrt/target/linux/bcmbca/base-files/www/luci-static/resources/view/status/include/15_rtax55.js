@@ -32,11 +32,6 @@ return baseclass.extend({
 			]);
 		}));
 
-		return E('div', {}, [
-			table,
-			E('div', { 'class': 'right' }, [
-				E('a', { 'class': 'btn', 'href': L.url('admin/system/rtax55') }, [ _('Change') ])
-			])
-		]);
+		return table;
 	}
 });

@@ -14,7 +14,7 @@ INTERVAL=$(uci -q get system.wanled.interval)
 wan_dev() {
 	local d
 	d=$(uci -q get network.wan.device)
-	echo "${d:-eth0}"
+	echo "${d:-wan}"
 }
 
 online() {

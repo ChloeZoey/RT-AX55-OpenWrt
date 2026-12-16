@@ -721,6 +721,7 @@ err:
 static int sp_probe(struct platform_device *pdev)
 {
 	struct device_node *np = pdev->dev.of_node, *phy_np;
+	const char *label;
 	struct net_device *ndev;
 	struct phy_device *phy;
 	phy_interface_t mode;
@@ -732,6 +733,9 @@ static int sp_probe(struct platform_device *pdev)
 	if (!ndev)
 		return -ENOMEM;
 	SET_NETDEV_DEV(ndev, &pdev->dev);
+	/* a "label" in the device tree names the interface (the WAN jack: "wan") */
+	if (!of_property_read_string(np, "label", &label))
+		strscpy(ndev->name, label, IFNAMSIZ);
 	p = netdev_priv(ndev);
 	p->dev = &pdev->dev;
 	p->ndev = ndev;

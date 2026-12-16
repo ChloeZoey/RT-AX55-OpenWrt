@@ -362,3 +362,8 @@ Buttons (2026-12-16): a short press of reset reboots the router (OpenWrt's
 logging script bound over `/etc/rc.button/wps`, two presses gave two
 pressed/released pairs. Its stock action does nothing here because
 wpad-basic has no WPS.
+
+Network device names (2026-12-16): the WAN jack's device is now `wan`
+(was `eth0`); the switch conduit keeps `eth1`. `bcmbca_sysport.c` takes
+the name from a `label` property in the device tree. Settings kept across
+an upgrade are moved over by `/etc/uci-defaults/61-rtax55-wan-name`.

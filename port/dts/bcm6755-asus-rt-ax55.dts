@@ -102,6 +102,7 @@
 			reg = <0x80400000 0x10000>;
 			brcm,misc = <&sysport_misc>;
 			brcm,port = <0>;
+			label = "wan";
 			/*
 			 * Stock /proc/interrupts shows raw GIC ids 128/129 here and
 			 * 134/135 on the second port. Verified on hardware
@@ -188,6 +189,7 @@
 			reg = <0x80500000 0x10000>;
 			brcm,misc = <&sysport_misc>;
 			brcm,port = <1>;
+			label = "eth1";		/* keeps its name now that port 0 is "wan" */
 			interrupts = <GIC_SPI 102 IRQ_TYPE_LEVEL_HIGH>,
 				     <GIC_SPI 103 IRQ_TYPE_LEVEL_HIGH>;
 			interrupt-names = "rx", "tx";

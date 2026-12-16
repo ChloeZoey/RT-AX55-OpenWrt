@@ -191,7 +191,7 @@ Then continue with step 6.
 
 A few settings exist only in this port. In the web interface they are on
 **System → RT-AX55**, and the **Status → Overview** page has an "RT-AX55"
-box that shows the current LED and button state with a link to that page.
+box that shows the current LED and button state.
 Each one also has a command (log in with `ssh root@192.168.50.1`).
 
 **Switch the front LEDs off.** All five LEDs go dark and stay dark after a

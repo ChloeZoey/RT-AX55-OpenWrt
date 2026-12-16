@@ -89,7 +89,11 @@ return view.extend({
 			node.appendChild(E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, [ _('Firmware slots') ]),
 				E('div', { 'class': 'cbi-section-descr' }, [
-					_('The router holds the ASUS firmware in one slot and OpenWrt in the other, and starts the slot with the higher number. These buttons change only the number of OpenWrt\'s slot. Command: <code>rtax55-boot-stock</code> / <code>--openwrt</code> / <code>--show</code>')
+					_('The router holds the ASUS firmware in one slot and OpenWrt in the other, and starts the slot with the higher number. These buttons change only the number of OpenWrt\'s slot.'),
+					' ', _('Command:'), ' ',
+					E('code', {}, [ 'rtax55-boot-stock' ]), ' / ',
+					E('code', {}, [ 'rtax55-boot-stock --openwrt' ]), ' / ',
+					E('code', {}, [ 'rtax55-boot-stock --show' ])
 				]),
 				E('p', {}, [ E('strong', {}, [ slotText(data[0]) ]) ]),
 				E('div', {}, [
