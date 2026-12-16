@@ -297,6 +297,11 @@ static void c41_sync_chan_flags(struct c41_wiphy *cw)
 			}
 			sb->channels[i].flags =
 				O(oc, u32, OF(ieee80211_channel, flags)) & OLD_CHAN_FLAGS;
+			/* The driver also marks radar channels "no initiating
+			 * radiation"; with its own radar handling in use that
+			 * would only stop hostapd from choosing them. */
+			if (c41_dfsoffload && (sb->channels[i].flags & IEEE80211_CHAN_RADAR))
+				sb->channels[i].flags &= ~IEEE80211_CHAN_NO_IR;
 			/* The driver marks every 5 GHz channel "no HT40" yet
 			 * allows 80 MHz on it.  Where 80 MHz is allowed, allow
 			 * the 40 MHz half of the standard channel pairing too. */
@@ -2324,6 +2329,8 @@ static int c41_build_band(struct c41_wiphy *cw, int b)
 		c->center_freq = O(oc, u16, OF(ieee80211_channel, center_freq));
 		c->hw_value = O(oc, u16, OF(ieee80211_channel, hw_value));
 		c->flags = O(oc, u32, OF(ieee80211_channel, flags)) & OLD_CHAN_FLAGS;
+		if (c41_dfsoffload && (c->flags & IEEE80211_CHAN_RADAR))
+			c->flags &= ~IEEE80211_CHAN_NO_IR;
 		c->max_antenna_gain = O(oc, int, OF(ieee80211_channel, max_antenna_gain));
 		c->max_power = O(oc, int, OF(ieee80211_channel, max_power));
 		c->max_reg_power = O(oc, int, OF(ieee80211_channel, max_reg_power));
