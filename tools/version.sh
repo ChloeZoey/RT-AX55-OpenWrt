@@ -4,6 +4,7 @@
 #
 #   tools/version.sh           0.1.0 (1a2b3c4d)
 #   tools/version.sh release   the lines of /etc/rtax55-release
+#   tools/version.sh epoch     time of that commit (now, if files differ from it)
 #
 # "-dirty" after the commit means files differed from that commit;
 # "unknown" means the source was not a git checkout.
@@ -29,5 +30,10 @@ release)
 	echo "RTAX55_BUILD_DATE=\"$(date -u +%Y-%m-%d)\""
 	echo "RTAX55_REPO=\"$REPO\""
 	;;
+epoch)
+	case "$COMMIT" in
+	unknown|*-dirty) date +%s ;;
+	*) git -C "$ROOT" log -1 --format=%ct ;;
+	esac ;;
 *)	echo "$VER ($COMMIT)" ;;
 esac
