@@ -45,7 +45,7 @@ $S 'mkdir -p /tmp/owrt && cd /tmp/owrt && cat > stock-install' < $T/stock-instal
 $S 'cat > /tmp/owrt/slot-install' < $T/slot-install || die "upload failed"
 
 say "Checking the router (nothing is changed)"
-$S 'sh /tmp/owrt/stock-install check' 2>&1 | tee -a "$LOG" | sed 's/^/   /'
+$S '/bin/sh /tmp/owrt/stock-install check' 2>&1 | tee -a "$LOG" | sed 's/^/   /'
 grep -q "STOCK-CHECK OK" "$LOG" || die "this router cannot be installed this way right now; the reason is above."
 [ "$1" = check ] && { echo; echo "Check passed. Run ./install-ssh.sh to install."; exit 0; }
 
@@ -65,7 +65,7 @@ echo "From here on you need a way back if OpenWrt does not start: this path"
 echo "is untested. Without a serial adapter the only one is ASUS's rescue mode"
 echo "(INSTALL.md, 'If something goes wrong'), which is untried with this port."
 ask "Write OpenWrt to the router now?"
-$S 'cd /tmp/owrt && sh ./stock-install install filestruct.bin root.squashfs seqtable.bin' 2>&1 | tee -a "$LOG" | sed 's/^/   /'
+$S 'cd /tmp/owrt && /bin/sh ./stock-install install filestruct.bin root.squashfs seqtable.bin' 2>&1 | tee -a "$LOG" | sed 's/^/   /'
 grep -q "STOCK-INSTALL OK" "$LOG" || die "the installation did not complete. The spare slot is only marked bootable as the very last step, so the router keeps starting its stock firmware."
 
 say "Step 3 of 4: restart into OpenWrt"

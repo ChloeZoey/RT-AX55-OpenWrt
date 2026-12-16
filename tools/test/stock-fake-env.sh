@@ -65,6 +65,6 @@ mkenv() { # ACTIVE_SEQ SPARE(full|empty) BOOTED(First|Second) MODEL
 }
 stock_sh() { # run a command line in the fake stock firmware (stdin passed through)
 	bwrap --ro-bind "$R" / --bind $E/sys /sys --bind $E/dev /dev --bind $E/proc /proc --bind $E/tmp /tmp \
-		--dev-bind /dev/null /dev/null --dev-bind /dev/zero /dev/zero --setenv PATH /tmp/stub:/bin:/sbin:/usr/bin:/usr/sbin --chdir /tmp \
+		--dev-bind /dev/null /dev/null --dev-bind /dev/zero /dev/zero --setenv PATH /tmp/stub:/usr/sbin:/usr/bin:/sbin:/bin --chdir /tmp \
 		/bin/sh -c "$1"
 }

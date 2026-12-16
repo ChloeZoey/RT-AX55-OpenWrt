@@ -82,7 +82,7 @@ dd if="$TAB" of=/tmp/METADATA.new bs=97 skip=$NEW count=1 2>/dev/null
 N=$(dd if=/tmp/METADATA.new bs=1 skip=58 count=3 2>/dev/null)
 is_seq "$N" || { detach; no "no slot state record for sequence $NEW"; }
 echo "installing OpenWrt into mtd$I as sequence $N"
-if sh "$HERE/slot-install" $I "$FS" /tmp/METADATA.new "$RT"; then
+if /bin/sh "$HERE/slot-install" $I "$FS" /tmp/METADATA.new "$RT"; then
 	sync; ubidetach -m $I >/dev/null 2>&1
 	echo "STOCK-INSTALL OK"
 else

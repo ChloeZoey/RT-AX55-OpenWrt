@@ -20,7 +20,7 @@ LEB=126976
 . "$ROOT/tools/test/stock-fake-env.sh"
 run() { # args for stock-install
 	bwrap --ro-bind "$R" / --bind $E/sys /sys --bind $E/dev /dev --bind $E/proc /proc --bind $E/tmp /tmp \
-		--dev-bind /dev/null /dev/null --dev-bind /dev/zero /dev/zero --setenv PATH /tmp/stub:/bin:/sbin:/usr/bin:/usr/sbin --chdir /tmp/i \
+		--dev-bind /dev/null /dev/null --dev-bind /dev/zero /dev/zero --setenv PATH /tmp/stub:/usr/sbin:/usr/bin:/sbin:/bin --chdir /tmp/i \
 		/bin/sh /tmp/i/stock-install "$@" 2>&1 | tee "$W/last.out" | sed 's/^/    /'
 	return ${PIPESTATUS[0]}
 }
