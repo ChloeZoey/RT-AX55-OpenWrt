@@ -509,9 +509,20 @@ static void key_to_old(u8 *o, const struct key_params *p)
 	O(o, u32, OF(key_params, cipher)) = p->cipher;
 }
 
+/* cfg80211 key callbacks: older versions pass "bool pairwise", newer ones
+ * the key type.  The old driver only knows pairwise or not. */
+#ifdef C41_KEY_OPS_TAKE_TYPE
+typedef enum nl80211_key_type c41_keysel_t;
+#define C41_PAIRWISE(k) ((k) == NL80211_KEYTYPE_PAIRWISE)
+#else
+typedef bool c41_keysel_t;
+#define C41_PAIRWISE(k) (k)
+#endif
+
 static int c41_op_add_key(struct wiphy *w, struct wireless_dev *wdev, int link_id, u8 idx,
-			  bool pairwise, const u8 *mac, struct key_params *params)
+			  c41_keysel_t ksel, const u8 *mac, struct key_params *params)
 {
+	bool pairwise = C41_PAIRWISE(ksel);
 	struct c41_wiphy *cw = cw_of(w);
 	int (*fn)(void *, void *, u8, bool, const u8 *, void *) = OOP(cw, add_key);
 	u8 ok[C41_SIZEOF_key_params];
@@ -548,9 +559,10 @@ static void c41_getkey_cb(void *cookie, u8 *ok)
 }
 
 static int c41_op_get_key(struct wiphy *w, struct wireless_dev *wdev, int link_id, u8 idx,
-			  bool pairwise, const u8 *mac, void *cookie,
+			  c41_keysel_t ksel, const u8 *mac, void *cookie,
 			  void (*cb)(void *cookie, struct key_params *))
 {
+	bool pairwise = C41_PAIRWISE(ksel);
 	struct c41_wiphy *cw = cw_of(w);
 	int (*fn)(void *, void *, u8, bool, const u8 *, void *, void *) = OOP(cw, get_key);
 	struct c41_getkey g = { cookie, cb };
@@ -567,8 +579,9 @@ static int c41_op_get_key(struct wiphy *w, struct wireless_dev *wdev, int link_i
 }
 
 static int c41_op_del_key(struct wiphy *w, struct wireless_dev *wdev, int link_id, u8 idx,
-			  bool pairwise, const u8 *mac)
+			  c41_keysel_t ksel, const u8 *mac)
 {
+	bool pairwise = C41_PAIRWISE(ksel);
 	struct c41_wiphy *cw = cw_of(w);
 	int (*fn)(void *, void *, u8, bool, const u8 *) = OOP(cw, del_key);
 	int r;

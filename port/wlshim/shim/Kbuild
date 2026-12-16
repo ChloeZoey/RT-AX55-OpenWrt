@@ -12,4 +12,9 @@ ifneq ($(C41_BACKPORT_INC),)
 NOSTDINC_FLAGS += -I$(C41_BACKPORT_INC)/mac80211-backport/uapi -I$(C41_BACKPORT_INC)/mac80211-backport \
 	-I$(C41_BACKPORT_INC)/mac80211/uapi -I$(C41_BACKPORT_INC)/mac80211 \
 	-include backport/autoconf.h -include backport/backport.h
+# newer cfg80211 passes the key type to add/get/del_key instead of a
+# "pairwise" flag (the backports version number did not change with it)
+ifneq ($(shell grep -c 'enum nl80211_key_type type,' $(C41_BACKPORT_INC)/mac80211/net/cfg80211.h 2>/dev/null),0)
+ccflags-y += -DC41_KEY_OPS_TAKE_TYPE
+endif
 endif
