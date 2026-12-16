@@ -1,0 +1,39 @@
+#!/bin/sh
+# rtax55-leds on|off|toggle|status|apply
+# Switch all front LEDs off or back on.  The choice is kept across reboots
+# (uci system.frontleds.off).  "apply" sets the LEDs to the saved choice.
+is_off() { [ "$(uci -q get system.frontleds.off)" = 1 ]; }
+
+save() {
+	uci -q get system.frontleds >/dev/null || uci set system.frontleds=frontleds
+	uci set system.frontleds.off="$1"
+	uci commit system
+}
+
+leds_off() {
+	local l
+	/etc/init.d/wanled stop 2>/dev/null
+	/etc/init.d/lanled stop 2>/dev/null
+	for l in /sys/class/leds/*; do
+		[ -e "$l/trigger" ] || continue
+		echo none > "$l/trigger"
+		echo 0 > "$l/brightness"
+	done
+}
+
+leds_on() {
+	[ -e /sys/class/leds/blue:power/brightness ] && echo 1 > /sys/class/leds/blue:power/brightness
+	/etc/init.d/led restart 2>/dev/null
+	/etc/init.d/wanled start 2>/dev/null
+	/etc/init.d/lanled start 2>/dev/null
+}
+
+case "$1" in
+off)	save 1; leds_off ;;
+on)	save 0; leds_on ;;
+toggle)	if is_off; then save 0; leds_on; else save 1; leds_off; fi ;;
+apply)	is_off && leds_off ;;
+status)	is_off && echo off || echo on ;;
+*)	sed -n 2,4p "$0"; exit 1 ;;
+esac
+exit 0

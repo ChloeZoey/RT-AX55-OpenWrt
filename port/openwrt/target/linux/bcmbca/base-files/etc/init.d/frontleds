@@ -1,0 +1,9 @@
+#!/bin/sh /etc/rc.common
+# Front LEDs stay dark after a reboot when they were switched off
+# (rtax55-leds off, or the WPS button set to "leds").
+
+START=98
+
+start() {
+	/usr/sbin/rtax55-leds apply
+}

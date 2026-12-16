@@ -1,0 +1,21 @@
+#!/bin/sh
+# What the WPS button does:  uci set system.wpsbutton=wpsbutton
+#                            uci set system.wpsbutton.action=leds
+#                            uci commit system
+#   leds  switch the front LEDs off / on
+#   wifi  switch both Wi-Fi radios off / on
+#   none  nothing
+#   wps   (or unset) OpenWrt's own WPS handling, if the image has any
+case "$(uci -q get system.wpsbutton.action)" in
+leds)
+	/usr/sbin/rtax55-leds toggle
+	logger -t wpsbutton "front LEDs $(/usr/sbin/rtax55-leds status)"
+	exit 0 ;;
+wifi)
+	logger -t wpsbutton "Wi-Fi radios toggled"
+	ACTION=released TYPE= /etc/rc.button/rfkill
+	exit 0 ;;
+none)
+	exit 0 ;;
+esac
+exit 1
