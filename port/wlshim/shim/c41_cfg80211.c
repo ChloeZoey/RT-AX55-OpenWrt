@@ -2777,10 +2777,60 @@ void c41_cfg_netdev_detach(struct net_device *dev)
 
 /* ------------------------------------------------------------- events */
 
+/*
+ * Some stations (seen: Nintendo 3DS) put a WPS element next to the RSN
+ * element in every association request.  hostapd's handler for driver
+ * association events picks the WPS element first, and a hostapd built
+ * without WPS (OpenWrt's wpad-basic) then validates it as if it were the
+ * RSN element and rejects the station.  Drop the WPS element when the
+ * request also carries an RSN or WPA element.  Returns the copy to free.
+ */
+static bool c41_stripwps = true;
+module_param_named(stripwps, c41_stripwps, bool, 0644);
+MODULE_PARM_DESC(stripwps, "drop the WPS element from association requests that also carry RSN/WPA");
+
+static bool c41_ie_is_ms(const u8 *e, u8 type)
+{
+	return e[0] == WLAN_EID_VENDOR_SPECIFIC && e[1] >= 4 &&
+	       e[2] == 0x00 && e[3] == 0x50 && e[4] == 0xf2 && e[5] == type;
+}
+
+static u8 *c41_strip_wps_ie(struct station_info *s, gfp_t gfp)
+{
+	const u8 *in = s->assoc_req_ies, *e;
+	size_t len = s->assoc_req_ies_len, n = 0;
+	bool rsn = false, wps = false;
+	u8 *out;
+
+	if (!in || len < 2)
+		return NULL;
+	for (e = in; e + 2 <= in + len && e + 2 + e[1] <= in + len; e += 2 + e[1]) {
+		if (e[0] == WLAN_EID_RSN || c41_ie_is_ms(e, 1))
+			rsn = true;
+		else if (c41_ie_is_ms(e, 4))
+			wps = true;
+	}
+	if (!rsn || !wps)
+		return NULL;
+	out = kmalloc(len, gfp);
+	if (!out)
+		return NULL;
+	for (e = in; e + 2 <= in + len && e + 2 + e[1] <= in + len; e += 2 + e[1]) {
+		if (c41_ie_is_ms(e, 4))
+			continue;
+		memcpy(out + n, e, 2 + e[1]);
+		n += 2 + e[1];
+	}
+	s->assoc_req_ies = out;
+	s->assoc_req_ies_len = n;
+	return out;
+}
+
 void c41_cfg80211_new_sta(u8 *odev, const u8 *mac, const u8 *osinfo, unsigned int ogfp)
 {
 	struct wireless_dev *wdev = rwdev_of_odev(odev);
 	struct station_info *s;
+	u8 *ies = NULL;
 
 	if (!wdev)
 		return;
@@ -2789,8 +2839,11 @@ void c41_cfg80211_new_sta(u8 *odev, const u8 *mac, const u8 *osinfo, unsigned in
 		return;
 	if (osinfo)
 		sinfo_from_old(s, osinfo);
+	if (c41_stripwps)
+		ies = c41_strip_wps_ie(s, c41_gfp(ogfp));
 	c41_sta_track(wdev, mac, true);
 	cfg80211_new_sta(wdev, mac, s, c41_gfp(ogfp));
+	kfree(ies);
 	kfree(s);
 }
 C41_EXPORT(cfg80211_new_sta);
