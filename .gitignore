@@ -9,6 +9,7 @@
 !/LICENSE
 !/build.sh
 !/install.sh
+!/install-ssh.sh
 !/docs/
 !/port/
 !/tools/

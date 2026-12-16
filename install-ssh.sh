@@ -1,0 +1,103 @@
+#!/bin/bash
+# Install OpenWrt on an ASUS RT-AX55 over the network, from its running
+# stock firmware.  No serial adapter, no opening the case.
+#
+# *** NOT YET TESTED ON A ROUTER. ***  The scripts have only been run
+# against a simulation (tools/test/stock-install-fake.sh).  If you have a
+# serial adapter as a way back, your report is very welcome; otherwise
+# use ./install.sh until this notice is gone.
+#
+#   ./install-ssh.sh check     only look at the router, change nothing
+#   ./install-ssh.sh           install
+#
+# ROUTER=192.168.50.1   the router's address while it runs the stock firmware
+# LOGIN=admin           your router login name (asked for if not given)
+#
+# Before: enable SSH in the ASUS web interface (Administration > System >
+# Enable SSH: LAN only), connect the PC to a yellow LAN port, run ./build.sh.
+set -o pipefail
+cd "$(dirname "$0")"
+ROUTER=${ROUTER:-192.168.50.1}
+OWRT_IP=192.168.50.1
+T=out/tftp
+W=$(mktemp -d); trap 'ssh -O exit -o ControlPath="$W/c" x 2>/dev/null; rm -rf "$W"' EXIT
+mkdir -p logs; LOG=logs/install-ssh-$(date +%Y%m%d-%H%M%S).log
+
+say()  { printf '\n\033[1m%s\033[0m\n' "$*"; }
+die()  { printf '\nSTOPPED: %s\nLog: %s\n' "$*" "$LOG" >&2; exit 1; }
+ask()  { printf '%s [type yes]: ' "$*"; read -r a; [ "$a" = yes ] || die "not confirmed"; }
+
+FILES="stock-install slot-install filestruct.bin root.squashfs seqtable.bin"
+cp port/initramfs/stock-install port/initramfs/slot-install $T/ 2>/dev/null
+for f in $FILES; do [ -s "$T/$f" ] || die "$T/$f is missing: run ./build.sh first"; done
+command -v ssh >/dev/null || die "ssh is not installed"
+
+[ -n "$LOGIN" ] || { printf 'Router login name (the one for the ASUS web interface): '; read -r LOGIN; }
+[ -n "$LOGIN" ] || die "no login name"
+# one connection for everything, so the password is asked once; the router's
+# key is kept in a throwaway file because it changes when OpenWrt takes over
+S="ssh -o ControlMaster=auto -o ControlPath=$W/c -o ControlPersist=300 -o UserKnownHostsFile=$W/kh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 $LOGIN@$ROUTER"
+O="ssh -o UserKnownHostsFile=$W/kh2 -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 root@$OWRT_IP"
+
+say "Connecting to the stock firmware at $ROUTER (it asks for your router password)"
+$S true || die "could not log in. Is SSH enabled in the ASUS web interface, and is $ROUTER the router's address?"
+$S 'mkdir -p /tmp/owrt && cd /tmp/owrt && cat > stock-install' < $T/stock-install || die "upload failed"
+$S 'cat > /tmp/owrt/slot-install' < $T/slot-install || die "upload failed"
+
+say "Checking the router (nothing is changed)"
+$S 'sh /tmp/owrt/stock-install check' 2>&1 | tee -a "$LOG" | sed 's/^/   /'
+grep -q "STOCK-CHECK OK" "$LOG" || die "this router cannot be installed this way right now; the reason is above."
+[ "$1" = check ] && { echo; echo "Check passed. Run ./install-ssh.sh to install."; exit 0; }
+
+say "Step 1 of 4: copy the files to the router's memory"
+for f in filestruct.bin root.squashfs seqtable.bin; do
+	printf '   %s ... ' $f
+	$S "cat > /tmp/owrt/$f" < $T/$f || die "upload of $f failed"
+	a=$(md5sum < $T/$f | cut -c1-32); b=$($S "md5sum < /tmp/owrt/$f" | cut -c1-32)
+	[ "$a" = "$b" ] || die "$f arrived damaged"
+	echo ok
+done
+
+say "Step 2 of 4: write OpenWrt into the router's spare firmware slot"
+echo "The spare slot normally holds the previous stock firmware version. The"
+echo "slot the router is running from is not written."
+echo "From here on you need a way back if OpenWrt does not start: this path"
+echo "is untested, and without a serial adapter there may be none."
+ask "Write OpenWrt to the router now?"
+$S 'cd /tmp/owrt && sh ./stock-install install filestruct.bin root.squashfs seqtable.bin' 2>&1 | tee -a "$LOG" | sed 's/^/   /'
+grep -q "STOCK-INSTALL OK" "$LOG" || die "the installation did not complete. The spare slot is only marked bootable as the very last step, so the router keeps starting its stock firmware."
+
+say "Step 3 of 4: restart into OpenWrt"
+echo "Unplug the cable from the blue WAN port now if one is connected."
+ask "Restart the router?"
+$S 'sync; (sleep 2; reboot) >/dev/null 2>&1 &' ; ssh -O exit -o ControlPath="$W/c" x 2>/dev/null
+wait_openwrt() {
+	local i
+	for i in $(seq 1 60); do
+		sleep 5
+		$O 'grep -q OpenWrt /etc/openwrt_release' 2>/dev/null && return 0
+		printf '.'
+	done
+	return 1
+}
+echo "Waiting for OpenWrt (up to five minutes; your PC may need a moment to get an address again)"
+wait_openwrt || die "OpenWrt did not answer at $OWRT_IP. Check that your PC got a 192.168.50.x address. If the router shows only the power light after several minutes, switch it off and on; if the stock firmware does not come back by itself, the serial console (INSTALL.md) is the way in."
+echo; echo "OpenWrt is running."
+
+say "Step 4 of 4: set up the partition that keeps OpenWrt's settings"
+echo "OpenWrt keeps its settings where the stock firmware kept add-on data"
+echo "(/jffs). That partition is re-formatted once."
+ask "Format it?"
+$O 'rtax55-mkdata 4' 2>&1 | tee -a "$LOG" | sed 's/^/   /'
+grep -q "rootfs_data lebs=" "$LOG" || die "the settings partition was not set up; OpenWrt works but forgets settings at restart. Log in and run 'rtax55-mkdata 4'."
+$O '(sleep 2; reboot) >/dev/null 2>&1 &'
+wait_openwrt || die "OpenWrt did not come back after the restart; give it a few minutes and open http://$OWRT_IP"
+
+say "Finished"
+cat <<EOT
+OpenWrt is installed. Next:
+  1. Open http://$OWRT_IP and log in as "root" (no password yet).
+  2. Set a password first, then set up Wi-Fi under Network > Wireless.
+  3. Only then connect the blue WAN port to your modem or home network.
+INSTALL.md explains upgrading and how to go back to the stock firmware.
+EOT

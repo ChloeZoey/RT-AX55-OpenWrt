@@ -10,7 +10,8 @@ part of OpenWrt and is not supported by OpenWrt or ASUS.
 > **Read this first**
 >
 > - Installing needs a **serial adapter wired to the router's circuit
->   board**. There is no install-from-the-web-interface method yet.
+>   board**. A network-only installer (`install-ssh.sh`) exists but has
+>   not been tested on a router yet.
 > - You have to **build the firmware yourself** on a Linux PC. No ready-made
 >   image can be offered, because the Wi-Fi driver belongs to Broadcom and
 >   may not be redistributed. The build takes it from ASUS's own firmware
@@ -79,6 +80,7 @@ Everything is in **[INSTALL.md](INSTALL.md)**. In short:
 | Path | Content |
 |---|---|
 | `build.sh`, `install.sh` | one-command build and guided installation |
+| `install-ssh.sh` | experimental installation over the stock firmware's SSH |
 | `port/openwrt/` | the OpenWrt target (`bcmbca`), kernel patches, board files |
 | `port/dts/` | device trees |
 | `port/drivers/` | Ethernet and Wi-Fi host drivers written for this port |

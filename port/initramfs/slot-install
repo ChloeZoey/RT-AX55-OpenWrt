@@ -32,6 +32,13 @@ find_ubi() {
 find_ubi || ubiattach -m "$MTD" ${VID_OFFSET:+-O $VID_OFFSET} /dev/ubi_ctrl
 find_ubi || true
 [ -n "$U" ] || { echo "mtd$MTD did not attach as UBI"; exit 1; }
+# systems without a device manager (the stock firmware): make the nodes
+for s in /sys/class/ubi/$U /sys/class/ubi/${U}_*; do
+	n=${s##*/}
+	[ -e /dev/$n ] && continue
+	mm=$(cat $s/dev 2>/dev/null) || continue
+	mknod /dev/$n c ${mm%%:*} ${mm##*:} 2>/dev/null || true
+done
 LEB=$(cat /sys/class/ubi/$U/eraseblock_size)
 
 vol() { # name -> ubiX_Y
@@ -45,7 +52,8 @@ size() { wc -c < "$1"; }
 lebs() { echo $(( ($(size "$1") + LEB - 1) / LEB )); }
 id() { echo ${1##*_}; }
 echo "$U: LEB $LEB; filestruct=$V_FS metadata=$V_MD/$V_MC rootfs=$V_RT"
-[ "$(cat /sys/class/ubi/$U/ro_mode)" = 0 ] || { echo "$U is read-only; nothing written"; exit 1; }
+# (kernels before 4.10 have no ro_mode attribute)
+[ "$(cat /sys/class/ubi/$U/ro_mode 2>/dev/null || echo 0)" = 0 ] || { echo "$U is read-only; nothing written"; exit 1; }
 chk() { # volume file
 	a=$(dd if=/dev/$1 bs=$LEB 2>/dev/null | head -c $(size "$2") | md5sum | cut -d' ' -f1)
 	b=$(md5sum < "$2" | cut -d' ' -f1)

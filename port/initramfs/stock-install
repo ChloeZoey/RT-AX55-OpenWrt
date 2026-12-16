@@ -1,0 +1,91 @@
+#!/bin/sh
+# Install OpenWrt from the running STOCK firmware (over SSH), without a
+# serial console.  Uploaded and run by install-ssh.sh.
+#
+#   stock-install check
+#   stock-install install FILESTRUCT ROOTFS SEQTABLE
+#
+# "check" writes nothing.  "install" writes OpenWrt into the firmware slot
+# the stock firmware is NOT running from, using that slot's existing UBI
+# volumes, and gives it the running slot's sequence number plus one.  The
+# running slot is only read.  slot-install must be in the same directory.
+#
+# Refuses unless: the model is RT-AX55, the stock firmware runs from the
+# first slot (OpenWrt's device tree expects itself in the second), and the
+# other slot holds a firmware image.
+HERE=$(dirname "$0")
+no() { echo "REFUSED: $*"; exit 1; }
+mtdnum() { sed -n "s/^mtd\([0-9]*\):.*\"$1\"\$/\1/p" /proc/mtd; }
+ubi_of() { # mtdnum -> U
+	U=
+	for d in /sys/class/ubi/ubi[0-9]*; do
+		[ -f $d/mtd_num ] || continue
+		[ "$(cat $d/mtd_num)" = "$1" ] && U=${d##*/}
+	done
+	[ -n "$U" ]
+}
+node() { # sysfs dir: make sure /dev has the node
+	n=${1##*/}
+	[ -e /dev/$n ] && return 0
+	mm=$(cat $1/dev 2>/dev/null) || return 0
+	mknod /dev/$n c ${mm%%:*} ${mm##*:} 2>/dev/null
+}
+seq_of() { # U -> sequence digits of its METADATA volume
+	for v in /sys/class/ubi/${1}_*; do
+		[ "$(cat $v/name 2>/dev/null)" = METADATA ] || continue
+		node $v; dd if=/dev/${v##*/} bs=1 skip=58 count=3 2>/dev/null
+	done
+}
+is_seq() { case "$1" in [0-9][0-9][0-9]) return 0;; esac; return 1; }
+
+MODEL=$(nvram get productid 2>/dev/null)
+[ "$MODEL" = RT-AX55 ] || no "this is not an RT-AX55 running the stock firmware (model: ${MODEL:-unknown})"
+echo "model: $MODEL, firmware $(nvram get firmver 2>/dev/null).$(nvram get buildno 2>/dev/null)_$(nvram get extendno 2>/dev/null)"
+A=$(mtdnum rootfs); I=$(mtdnum rootfs_update)
+[ -n "$A" ] && [ -n "$I" ] || no "the flash layout is not the expected one"
+[ "$(sed -n "s/^mtd$I: \([0-9a-f]*\) .*/\1/p" /proc/mtd)" = 03300000 ] || no "the spare slot has an unexpected size"
+
+# where is the spare slot?  It must be the second one (offset 0x3400000).
+if [ -f /sys/class/mtd/mtd$I/offset ]; then
+	[ "$(cat /sys/class/mtd/mtd$I/offset)" = 54525952 ] || SECOND_ACTIVE=1
+else
+	B=$(bcm_bootstate 2>/dev/null | sed -n 's/.*Booted Partition: *//p')
+	case "$B" in First*) ;; Second*) SECOND_ACTIVE=1;; *) no "cannot tell which slot the stock firmware runs from";; esac
+fi
+[ -z "$SECOND_ACTIVE" ] || no "the stock firmware runs from the SECOND slot. Install the stock firmware once more from the ASUS web interface (Administration > Firmware Upgrade, same file); that should move it to the first slot. Then run this again."
+echo "stock firmware runs from the first slot (mtd$A); spare slot is mtd$I"
+
+ubi_of $A || no "the running slot is not a UBI device"
+V=$(seq_of $U); is_seq "$V" || no "the running slot's sequence number cannot be read"
+echo "running slot sequence: $V"
+
+ATT=
+ubi_of $I || { ubiattach -m $I >/dev/null 2>&1 && ATT=1; sleep 1; ubi_of $I; } || no "the spare slot holds no firmware image. Install the stock firmware once more from the ASUS web interface, then run this again."
+detach() { [ -z "$ATT" ] || ubidetach -m $I >/dev/null 2>&1; }
+HAVE=$(cat /sys/class/ubi/${U}_*/name 2>/dev/null | tr '\n' ' ')
+for n in rootfs_ubifs METADATA METADATACOPY filestruct_full.bin; do
+	case " $HAVE " in *" $n "*) ;; *) detach; no "the spare slot has no '$n' volume (found: $HAVE). Install the stock firmware once more from the ASUS web interface, then run this again.";; esac
+done
+echo "spare slot: volumes present, sequence $(seq_of $U), $(cat /sys/class/ubi/$U/total_eraseblocks 2>/dev/null) blocks, $(cat /sys/class/ubi/$U/bad_peb_count 2>/dev/null) bad"
+
+if [ "$1" != install ]; then
+	detach
+	echo "STOCK-CHECK OK"
+	exit 0
+fi
+
+FS=$2; RT=$3; TAB=$4
+for f in "$FS" "$RT" "$TAB" "$HERE/slot-install"; do [ -s "$f" ] || { detach; no "missing $f"; }; done
+[ "$(wc -c < "$TAB")" = 97000 ] || { detach; no "$TAB is not the slot state table"; }
+n=${V#0}; n=${n#0}; NEW=$(( (${n:-0} + 1) % 1000 ))
+dd if="$TAB" of=/tmp/METADATA.new bs=97 skip=$NEW count=1 2>/dev/null
+N=$(dd if=/tmp/METADATA.new bs=1 skip=58 count=3 2>/dev/null)
+is_seq "$N" || { detach; no "no slot state record for sequence $NEW"; }
+echo "installing OpenWrt into mtd$I as sequence $N"
+if sh "$HERE/slot-install" $I "$FS" /tmp/METADATA.new "$RT"; then
+	sync; ubidetach -m $I >/dev/null 2>&1
+	echo "STOCK-INSTALL OK"
+else
+	echo "STOCK-INSTALL FAILED (the spare slot is only marked bootable as the last step; the stock firmware still starts)"
+	exit 1
+fi

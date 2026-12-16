@@ -483,3 +483,34 @@ on the router:
   the same 1159-entry root file list as the development tree.
 - `install.sh` strings together the hand-run installation; never run as a
   whole.
+
+## Installation from the stock firmware over SSH - written, simulated, NOT run on hardware
+
+Facts from the stock root filesystem and the recorded stock session:
+- Stock names the running slot `rootfs` (attached as ubi0) and the other
+  one `rootfs_update` (not attached); `image`/`image_update` cover the same
+  two regions. On the development router stock ran from the first slot.
+- Stock has mtd-utils 2.0.2 (`ubiattach`, `ubirsvol`, `ubiupdatevol`,
+  `ubidetach`), BusyBox 1.24.1 with `dd`, `md5sum`, `mknod`, `sed`, and a
+  current dropbear; no `scp`/sftp, so files go up with `ssh ... 'cat > f'`.
+  `bcm_bootstate` prints the booted partition and both sequence numbers.
+- `hnd-write`/`bcm_flasher FILE` is the vendor's own way to flash the other
+  slot (no signature check is visible in the tool); not used: it is a black
+  box, and `slot-install` already does the same with read-back.
+- Kernel 4.1 has no UBI `ro_mode` attribute; `slot-install` now treats a
+  missing one as writable and makes device nodes itself when needed.
+
+`port/initramfs/stock-install` (on the router) + `install-ssh.sh` (on the
+PC): check model, that stock runs from the first slot and the spare slot
+holds the four volumes; read the running slot's sequence V; `slot-install`
+the spare slot with V+1; reboot; `rtax55-mkdata 4` over SSH on OpenWrt.
+`tools/test/stock-install-fake.sh` runs the two router scripts under the
+stock BusyBox (qemu-user in bubblewrap) with stub UBI tools: install,
+refusals (second slot, empty spare slot, other model) and the 999 -> 000
+wrap pass.
+
+Open before anyone relies on it: real `bcm_bootstate` output format,
+whether /sys/class/mtd/*/offset exists on 4.1, behaviour of 4.1 UBI on
+`ubirsvol` of the stock volumes, whether a web-interface reflash really
+moves stock to the first slot, and what the recovery is without serial
+(ASUS rescue mode is untried).
