@@ -46,7 +46,9 @@ it and cannot support it. Use this repository's issue tracker instead.
 
 - **5 GHz radar (DFS) channels 52-144** are switched off. Only 36-48 and
   149-165 can be used. An experimental implementation exists
-  (`dfsoffload` module parameter) but has never run on hardware.
+  (`dfsoffload` module parameter): on one test the access point came up
+  on channel 100 after the 60 s radar check, but its reaction to a real
+  radar signal has never been tested, so it stays off.
 - **Wi-Fi speed** is limited: the vendor's packet accelerators do not
   exist here, so all traffic goes through the normal Linux network stack.
   One laptop measured roughly 80 Mbit/s up and 130 Mbit/s down in testing.

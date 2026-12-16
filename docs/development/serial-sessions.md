@@ -342,3 +342,18 @@ tool, not the driver.
 `wlblob.ko`, `wl` and the libraries in `out/tftp/` contain Broadcom's code
 from this router's own firmware. Use them on this router; do not upload or
 share them.
+
+Radar channels, experimental path (2026-12-16, `dfsoffload=1`): first try,
+hostapd refused channel 100 ("not allowed for AP mode, flags NO-IR RADAR"):
+the driver marks radar channels no-IR as well, and hostapd treats that as a
+hard no. The shim now clears no-IR on radar channels when the path is on.
+With that, channel 100 at 80 MHz: `DFS-CAC-START ... cac_time=60s`, the
+shim sees `dfs_status` go from 1 to 2 after about 60 s,
+`DFS-CAC-COMPLETED success=1`, `AP-ENABLED`, channel state "available",
+and a WPA3 laptop joined (720 Mbit/s link rate shown by the laptop). Not
+tested: a radar hit and the move away from the channel, so the path stays
+off by default. `iw ... info` shows `txpower 31.00 dBm` on both radios on
+any channel: that is the driver's user ceiling (`wl txpwr1`: 127 qdBm,
+override off), not the output; `wl txpwr_target_max` gives the real target
+(22 dBm on channel 100, 24.5 dBm on 2.4 GHz channel 6, country US).
+
