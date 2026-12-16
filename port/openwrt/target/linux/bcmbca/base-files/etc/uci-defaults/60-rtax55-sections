@@ -1,0 +1,7 @@
+#!/bin/sh
+# sections the RT-AX55 page and scripts use; existing values are kept
+for s in frontleds wpsbutton wanled lanled; do
+	uci -q get system.$s >/dev/null || uci set system.$s=$s
+done
+uci commit system
+exit 0

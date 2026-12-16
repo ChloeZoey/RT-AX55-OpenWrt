@@ -40,6 +40,7 @@ it and cannot support it. Use this repository's issue tracker instead.
 | `sysupgrade` (upgrading OpenWrt from OpenWrt) | works |
 | Factory reset (button and `firstboot`), failsafe | works |
 | Front LEDs, including red WAN for "no internet" | works |
+| LEDs off switch, WPS button as LED or Wi-Fi switch, own web page | works, see [INSTALL.md](INSTALL.md#rt-ax55-extras) |
 | Going back to the stock firmware and returning | works, see [INSTALL.md](INSTALL.md) |
 
 ## What does not work, or is untested

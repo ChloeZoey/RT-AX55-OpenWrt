@@ -187,6 +187,59 @@ Then continue with step 6.
 | LAN | a cable is connected to one of the LAN ports |
 | 2.4G / 5G | that Wi-Fi network is on; flickers with traffic |
 
+## RT-AX55 extras
+
+A few settings exist only in this port. In the web interface they are on
+**System → RT-AX55**, and the **Status → Overview** page has an "RT-AX55"
+box that shows the current LED and button state with a link to that page.
+Each one also has a command (log in with `ssh root@192.168.50.1`).
+
+**Switch the front LEDs off.** All five LEDs go dark and stay dark after a
+restart, until you switch them on again.
+
+- Web: tick *Switch all front LEDs off*, then *Save & Apply*. The change
+  shows a few seconds later.
+- Command: `rtax55-leds off`, `rtax55-leds on`, `rtax55-leds toggle`,
+  `rtax55-leds status`
+
+**Choose what the WPS button does.** This image has no WPS, so out of the
+box the button does nothing.
+
+| Choice | A press of the button |
+|---|---|
+| `wps` (standard) | OpenWrt's WPS handling; nothing in this image |
+| `leds` | switches the front LEDs off / on |
+| `wifi` | switches both Wi-Fi radios off / on |
+| `none` | nothing |
+
+- Web: *A press of the WPS button*, then *Save & Apply*.
+- Command: `uci set system.wpsbutton.action=leds; uci commit system`
+  (works from the next press)
+
+**WAN LED test addresses.** The WAN LED is blue while one of three public
+addresses answers a ping every 10 seconds. Both can be changed.
+
+- Web: *Test addresses* and *Seconds between tests*.
+- Command: `uci set system.wanled.hosts='1.1.1.1 9.9.9.9'`,
+  `uci set system.wanled.interval=30`, `uci commit system`,
+  `/etc/init.d/wanled restart`
+
+**LAN LED ports.** Which ports light the LAN LED (all four by default).
+
+- Web: *Ports*.
+- Command: `uci set system.lanled.ports='lan1 lan2'; uci commit system;
+  /etc/init.d/lanled restart`
+
+**Firmware slots.** The page shows the sequence numbers of the ASUS slot
+and the OpenWrt slot and has two buttons, *Start stock firmware next* and
+*Start OpenWrt next*. They do the same as `rtax55-boot-stock` and
+`rtax55-boot-stock --openwrt`; `rtax55-boot-stock --show` only prints the
+numbers. Read [Going back to stock](#going-back-to-stock) before using
+them: the stock firmware erases OpenWrt's settings when it starts.
+
+The reset button is OpenWrt's standard one: a short press restarts the
+router, holding it for five seconds or more erases all settings.
+
 ## Upgrading later
 
 Build again (`git pull`, then `./build.sh`; this takes minutes), then with

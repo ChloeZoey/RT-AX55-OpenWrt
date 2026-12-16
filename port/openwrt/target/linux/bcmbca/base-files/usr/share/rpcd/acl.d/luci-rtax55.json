@@ -1,0 +1,18 @@
+{
+	"luci-rtax55": {
+		"description": "RT-AX55 front LEDs, WPS button and firmware slots",
+		"read": {
+			"uci": [ "system" ],
+			"file": {
+				"/usr/sbin/rtax55-boot-stock --show": [ "exec" ]
+			}
+		},
+		"write": {
+			"uci": [ "system" ],
+			"file": {
+				"/usr/sbin/rtax55-boot-stock": [ "exec" ],
+				"/usr/sbin/rtax55-boot-stock --openwrt": [ "exec" ]
+			}
+		}
+	}
+}

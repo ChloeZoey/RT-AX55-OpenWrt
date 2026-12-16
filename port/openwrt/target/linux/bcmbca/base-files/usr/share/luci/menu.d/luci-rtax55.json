@@ -1,0 +1,13 @@
+{
+	"admin/system/rtax55": {
+		"title": "RT-AX55",
+		"order": 65,
+		"action": {
+			"type": "view",
+			"path": "system/rtax55"
+		},
+		"depends": {
+			"acl": [ "luci-rtax55" ]
+		}
+	}
+}
