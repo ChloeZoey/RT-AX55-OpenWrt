@@ -514,3 +514,26 @@ whether /sys/class/mtd/*/offset exists on 4.1, behaviour of 4.1 UBI on
 `ubirsvol` of the stock volumes, whether a web-interface reflash really
 moves stock to the first slot, and what the recovery is without serial
 (ASUS rescue mode is untried).
+
+## Overnight 2026-12-16 - no hardware involved
+
+- Main tree moved to the refreshed pins by `build.sh` (kernel 6.18.67);
+  the previous image is kept in `out/install-before-refresh/`. For the
+  development router, whose installed `platform.sh` is the first version:
+  `out/install/rt-ax55-sysupgrade-legacy9.bin` (`LEGACY_SEQ=9`).
+- `install.sh` run against a pretend console (`tools/test/install-sim.sh`):
+  found that sending `reboot -f` with `cfe-console.py send` can catch the
+  boot loader banner and hold the router at `CFE>` (it only did not happen
+  by hand because the banner comes seconds later). New modes `type`,
+  `expect` and `log ... TEXT`; the installer now waits for results instead
+  of fixed times. Seven scenarios pass.
+- `install-ssh.sh` run through a pretend `ssh` into the fake stock
+  environment (`tools/test/install-ssh-sim.sh`): seven scenarios pass.
+- Boot loader (the `cferam.000` in each slot's boot-file volume, read with
+  `strings` from the unit's own flash): has "Booting from latest image" /
+  "previous image" / "Unable to boot image" with a decompression-failure
+  path, and a rescue mode ("Enter Rescue Mode ...", a small web server
+  with `upload.html`, "Setting pureUBI image sequence number to %d and
+  committing image"). OpenWrt's slot carries the same boot loader, so
+  rescue mode should remain reachable after an installation. Which slot a
+  rescue upload writes is unknown; never tried.

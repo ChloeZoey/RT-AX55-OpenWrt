@@ -18,7 +18,9 @@ W=${WORK:-$HOME/rt-ax55-wlshim-build/slotq}
 SLOT=${SLOT:-$ROOT/stock/nand-backup-2026-12-11/mtd2.bin}
 I=$ROOT/out/install
 rm -rf "$W"; mkdir -p "$W/root/t"
-cp "$SLOT" "$W/root/t/slot.bin"
+# without a flash backup (or with SYNTH=1) the slot is synthesized in the emulator
+if [ -z "$SYNTH" ] && [ -f "$SLOT" ]; then cp "$SLOT" "$W/root/t/slot.bin"; else echo "(no flash backup used: synthetic slot)"; fi
+cp "$ROOT/tools/test/synth-slot.sh" "$I/seqtable.bin" "$W/root/t/"
 cp "$I/filestruct.bin" "$I/METADATA.bin" "$I/root.squashfs" "$ROOT/port/initramfs/slot-install" "$W/root/t/"
 cat > "$W/root/t/run.sh" <<'EOG'
 #!/bin/sh
@@ -47,10 +49,14 @@ rootchk() {
 mkdevs
 M=$(grep "NAND simulator partition 0" /proc/mtd | sed 's/mtd\([0-9]*\):.*/\1/')
 echo "simulated slot is mtd$M: $(grep "partition 0" /proc/mtd)"
-# the backup has its one bad block (399) in place: write around it
-dd if=/t/slot.bin of=/dev/mtd$M bs=131072 count=399 2>/dev/null
-dd if=/t/slot.bin of=/dev/mtd$M bs=131072 skip=400 seek=400 2>/dev/null
-rm /t/slot.bin
+if [ -f /t/slot.bin ]; then
+	# the backup has its one bad block (399) in place: write around it
+	dd if=/t/slot.bin of=/dev/mtd$M bs=131072 count=399 2>/dev/null
+	dd if=/t/slot.bin of=/dev/mtd$M bs=131072 skip=400 seek=400 2>/dev/null
+	rm /t/slot.bin
+else
+	. /t/synth-slot.sh; synth_slot $M 7
+fi
 ubiattach -m $M -O 2048; mkdevs
 echo "== before"; state
 echo "== stage A: root filesystem only"

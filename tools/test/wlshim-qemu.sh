@@ -48,7 +48,18 @@ GIC=$(grep -A12 'intc@8000000' "$W/virt.dts" | grep -o 'phandle = <[^>]*>' | hea
 EOF
 "$DTC" -q -I dts -O dtb "$W/virt.dts" > "$W/test.dtb"
 
-cp "$ROOT/dl/busybox-armv7l" "$W/root/bin/busybox"; chmod +x "$W/root/bin/busybox"
+# shell for the test: a static BusyBox if one was put in dl/, otherwise
+# the one OpenWrt just built, with its C library
+if [ -z "$NO_STATIC_BUSYBOX" ] && [ -f "$ROOT/dl/busybox-armv7l" ]; then
+	cp "$ROOT/dl/busybox-armv7l" "$W/root/bin/busybox"; chmod +x "$W/root/bin/busybox"
+else
+	RB=$(ls -d "$OWRT"/build_dir/target-arm_*/root-bcmbca | head -1)
+	mkdir -p "$W/root/lib" "$W/root/sbin" "$W/root/usr/bin" "$W/root/usr/sbin"
+	cp -a "$RB"/bin/. "$W/root/bin/"; cp -a "$RB"/sbin/. "$W/root/sbin/"
+	# OpenWrt's insmod needs its own libraries too
+	rsync -a --exclude=modules --exclude=firmware "$RB"/lib/ "$W/root/lib/"
+	mkdir -p "$W/root/lib/modules/$(cat "$KDIR/include/config/kernel.release")"	# it insists on this folder
+fi
 cp "$ROOT/out/wlshim/"*.ko "$W/root/"
 BP=$(ls -d "$KB"/mac80211-regular/backports-* | head -1)
 cp "$BP/compat/compat.ko" "$BP/net/wireless/cfg80211.ko" "$W/root/"
@@ -57,7 +68,8 @@ mkdir -p "$W/root/etc"; echo "root:x:0:0::/:/bin/sh" > "$W/root/etc/passwd"; ech
 [ -f "$ROOT/out/wlshim/nvram.txt" ] && cp "$ROOT/out/wlshim/nvram.txt" "$W/root/lib/firmware/c41/"
 cat > "$W/root/init" <<'EOF'
 #!/bin/busybox sh
-/bin/busybox --install -s /bin
+export PATH=/bin:/sbin
+/bin/busybox --install -s /bin 2>/dev/null
 mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev
 echo "=== insmod cfg80211"; insmod /compat.ko && insmod /cfg80211.ko; echo "rc=$?"
 echo "=== insmod c41shim"; insmod /c41shim.ko; echo "rc=$?"
@@ -90,3 +102,12 @@ timeout 120 qemu-system-arm -M virt -cpu cortex-a7 -smp 2 -m 2G -nographic -no-r
 	-kernel "$KB/zImage" -dtb "$W/test.dtb" -initrd "$W/initrd.cpio" \
 	-append "console=ttyAMA0 mem=256M rdinit=/init panic=-1 bcmbca_vpci.powerup=0 $EXTRA" \
 	</dev/null 2>&1 | tee "$W/boot.log" | grep -a -v '^\[ *[0-9.]*\] \(Booting\|CPU\|Memory\|Kernel\|rcu\|NET\|clocksource\|TCP\|UDP\|workingset\|squashfs\|jffs2\|io scheduler\|Serial\|NR_IRQS\|GIC\|sched_clock\|Calibrating\|pid_max\|Mount\|smp\|devtmpfs\|DMA\|SCSI\|usbcore\|pps\|PTP\|IP \|Freeing\|random\|Zone\|percpu\|Dentry\|Inode\|mem auto\|SLUB\|Console\|cacheinfo\|Setting\|ftrace\|thermal\|cpuidle\|bio\|vgaarb\|PCI\|pci\|OF:\|psci\|arch_timer\|Switch\|Built\|Unpack\|Trying\|Run \)' | tail -${LINES_OUT:-70}
+
+# verdict (not with WITH_RADIO, where the stock probe is expected to crash)
+if [ -z "$WITH_RADIO" ]; then
+	if [ "$(tr -d '\r' < "$W/boot.log" | grep -a -c '^rc=0')" -ge 3 ] && ! grep -a -q -E 'Oops|BUG:|Unable to handle' "$W/boot.log"; then
+		echo "WLSHIM-QEMU PASS"
+	else
+		echo "WLSHIM-QEMU FAIL: the three modules did not all load cleanly"; exit 1
+	fi
+fi

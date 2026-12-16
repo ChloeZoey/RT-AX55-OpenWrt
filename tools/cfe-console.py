@@ -5,7 +5,16 @@
                                        bootloader's auto-run, then send
                                        "help" and log everything
   cfe-console.py send  LOG SECONDS CMD...  send command lines, log replies
-  cfe-console.py log   LOG SECONDS         just record
+  cfe-console.py log   LOG SECONDS [TEXT]  just record; with TEXT, stop
+                                           early (status 0) once TEXT is seen,
+                                           status 1 if it never comes
+  cfe-console.py type  LOG CMD             send one command line and return
+                                           (use before an intended restart:
+                                           "send" would stop the boot loader)
+  cfe-console.py expect LOG SECONDS TEXT CMD
+                                       send one command line and wait until
+                                       TEXT appears in the reply (status 0);
+                                       1 on timeout, 3 if the machine reset
 
 Everything received is appended to LOG.  Only one instance at a time.
 """
@@ -38,7 +47,34 @@ def main():
     mode, logp = sys.argv[1], sys.argv[2]
     fd = open_port(); log = open(logp, "ab")
     if mode == "log":
+        if len(sys.argv) > 4:
+            return 0 if pump(fd, log, float(sys.argv[3]), until=sys.argv[4].encode()) else 1
         pump(fd, log, float(sys.argv[3]))
+    elif mode == "type":
+        os.write(fd, sys.argv[3].encode() + b"\r"); pump(fd, log, 0.3)
+    elif mode == "expect":
+        secs, want = float(sys.argv[3]), sys.argv[4].encode()
+        os.write(fd, sys.argv[5].encode() + b"\r")
+        end = time.time() + secs; buf = b""
+        while time.time() < end:
+            r, _, _ = select.select([fd], [], [], 0.05)
+            if not r: continue
+            d = os.read(fd, 4096)
+            if not d: continue
+            log.write(d); log.flush(); buf = (buf + d)[-8192:]
+            if want in buf:
+                pump(fd, log, 1)      # let the rest of the line arrive
+                return 0
+            if b"Press any key" in buf:
+                # the machine reset: hold it at the bootloader prompt
+                t = time.time()
+                while time.time() - t < 3:
+                    os.write(fd, b" ")
+                    if pump(fd, log, 0.15, until=b"CFE>"): break
+                os.write(fd, b"\r"); pump(fd, log, 2, until=b"CFE>")
+                print("RESET: machine restarted; held at the bootloader prompt")
+                return 3
+        return 1
     elif mode == "send":
         # If the machine resets while we listen (a crash), catch the
         # bootloader's auto-run window so it waits at its prompt, and send

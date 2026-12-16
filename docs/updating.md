@@ -41,8 +41,13 @@ kernel fix that matters for a router (network stack, netfilter, Wi-Fi).
 2. Build. Stop and fix if any of the six patches in `patches-6.18` no
    longer applies, or if `port/wlshim` shows new warnings or fails its
    symbol check.
-3. Run the emulator tests: `tools/test/wlshim-qemu.sh`,
-   `sysupgrade-qemu.sh`, `slot-install-qemu.sh`, `stock-install-fake.sh`.
+3. Run the tests that need no router, all in `tools/test/`:
+   `wlshim-qemu.sh` (the Wi-Fi modules load on the new kernel),
+   `mk-qemu-kernel.sh` once per kernel change, then `sysupgrade-qemu.sh`
+   and `slot-install-qemu.sh` (flash writes on a simulated NAND),
+   `install-sim.sh` (the serial installer against a pretend console),
+   and, with a full stock root filesystem at hand, `stock-install-fake.sh`
+   and `install-ssh-sim.sh`.
 4. Hardware check on a router, by `sysupgrade` keeping settings: boots,
    both radios up, a WPA3 and a WPA2 client join, WAN works, LEDs, settings
    kept, `logread` free of new errors.
@@ -145,6 +150,7 @@ and emulated, NOT yet run on a router.
   that OpenWrt removed. Brings dnsmasq 2.93 with the CVE fixes,
   OpenSSL 3.5.10, dropbear 2026.95.
 
-Note for whoever runs the emulator tests: `wlshim-qemu.sh` needs a static
-ARM BusyBox at `dl/busybox-armv7l`, and `sysupgrade-qemu.sh` a NAND backup
-under `stock/`; neither is in the repository.
+The emulator tests no longer need private files: `wlshim-qemu.sh` falls
+back to the BusyBox OpenWrt built, the flash tests synthesize a slot when
+no NAND backup is present (`SYNTH=1` forces that), and
+`mk-qemu-kernel.sh` builds their kernel.

@@ -3,7 +3,7 @@
 # stock firmware.  No serial adapter, no opening the case.
 #
 # *** NOT YET TESTED ON A ROUTER. ***  The scripts have only been run
-# against a simulation (tools/test/stock-install-fake.sh).  If you have a
+# against simulations (tools/test/stock-install-fake.sh, install-ssh-sim.sh).  If you have a
 # serial adapter as a way back, your report is very welcome; otherwise
 # use ./install.sh until this notice is gone.
 #
@@ -19,7 +19,7 @@ set -o pipefail
 cd "$(dirname "$0")"
 ROUTER=${ROUTER:-192.168.50.1}
 OWRT_IP=192.168.50.1
-T=out/tftp
+T=${FILES_DIR:-out/tftp}
 W=$(mktemp -d); trap 'ssh -O exit -o ControlPath="$W/c" x 2>/dev/null; rm -rf "$W"' EXIT
 mkdir -p logs; LOG=logs/install-ssh-$(date +%Y%m%d-%H%M%S).log
 
@@ -62,7 +62,8 @@ say "Step 2 of 4: write OpenWrt into the router's spare firmware slot"
 echo "The spare slot normally holds the previous stock firmware version. The"
 echo "slot the router is running from is not written."
 echo "From here on you need a way back if OpenWrt does not start: this path"
-echo "is untested, and without a serial adapter there may be none."
+echo "is untested. Without a serial adapter the only one is ASUS's rescue mode"
+echo "(INSTALL.md, 'If something goes wrong'), which is untried with this port."
 ask "Write OpenWrt to the router now?"
 $S 'cd /tmp/owrt && sh ./stock-install install filestruct.bin root.squashfs seqtable.bin' 2>&1 | tee -a "$LOG" | sed 's/^/   /'
 grep -q "STOCK-INSTALL OK" "$LOG" || die "the installation did not complete. The spare slot is only marked bootable as the very last step, so the router keeps starting its stock firmware."
@@ -74,7 +75,7 @@ $S 'sync; (sleep 2; reboot) >/dev/null 2>&1 &' ; ssh -O exit -o ControlPath="$W/
 wait_openwrt() {
 	local i
 	for i in $(seq 1 60); do
-		sleep 5
+		sleep ${WAIT_STEP:-5}
 		$O 'grep -q OpenWrt /etc/openwrt_release' 2>/dev/null && return 0
 		printf '.'
 	done

@@ -12,7 +12,11 @@ Q=${1:-$HOME/rt-ax55-qemu-kernel}
 W=${WORK:-$HOME/rt-ax55-wlshim-build/supq}
 B=$ROOT/stock/nand-backup-2026-12-11
 rm -rf "$W"; mkdir -p "$W/root/t" "$W/bad/sysupgrade-other"
-cp "$B/mtd2.bin" "$W/root/t/slot.bin"; cp "$B/mtd4.bin" "$W/root/t/misc2.bin"; cp "$B/mtd1.bin" "$W/root/t/vendor.bin"
+# without a flash backup (or with SYNTH=1) the slots are synthesized in the emulator
+if [ -z "$SYNTH" ] && [ -f "$B/mtd2.bin" ]; then
+	cp "$B/mtd2.bin" "$W/root/t/slot.bin"; cp "$B/mtd4.bin" "$W/root/t/misc2.bin"; cp "$B/mtd1.bin" "$W/root/t/vendor.bin"
+else echo "(no flash backup used: synthetic slots)"; fi
+cp "$ROOT/tools/test/synth-slot.sh" "$W/root/t/"
 cp "$ROOT/out/install/filestruct.bin" "$ROOT/out/install/root.squashfs" "$ROOT/out/install/seqtable.bin" "$W/root/t/"
 cp "$ROOT/port/initramfs/slot-install" "$ROOT/port/initramfs/first-install" "$W/root/t/"
 # rtax55-boot-stock with the emulator's partition names and file locations
@@ -37,12 +41,16 @@ mkdevs() {
 }
 mkdevs; mkdir -p /tmp/sysinfo; echo asus,rt-ax55 > /tmp/sysinfo/board_name
 grep "NAND simulator" /proc/mtd
-dd if=/t/slot.bin of=/dev/mtd0 bs=131072 count=399 2>/dev/null
-dd if=/t/slot.bin of=/dev/mtd0 bs=131072 skip=400 seek=400 2>/dev/null
-dd if=/t/misc2.bin of=/dev/mtd1 bs=131072 2>/dev/null
-# vendor slot copy (its factory bad block 160 is left empty)
-dd if=/t/vendor.bin of=/dev/mtd2 bs=131072 count=160 2>/dev/null
-dd if=/t/vendor.bin of=/dev/mtd2 bs=131072 skip=161 seek=161 2>/dev/null; rm /t/slot.bin /t/misc2.bin /t/vendor.bin
+if [ -f /t/slot.bin ]; then
+	dd if=/t/slot.bin of=/dev/mtd0 bs=131072 count=399 2>/dev/null
+	dd if=/t/slot.bin of=/dev/mtd0 bs=131072 skip=400 seek=400 2>/dev/null
+	dd if=/t/misc2.bin of=/dev/mtd1 bs=131072 2>/dev/null
+	# vendor slot copy (its factory bad block 160 is left empty)
+	dd if=/t/vendor.bin of=/dev/mtd2 bs=131072 count=160 2>/dev/null
+	dd if=/t/vendor.bin of=/dev/mtd2 bs=131072 skip=161 seek=161 2>/dev/null; rm /t/slot.bin /t/misc2.bin /t/vendor.bin
+else
+	. /t/synth-slot.sh; synth_slot 0 7; synth_slot 2 8
+fi
 ubiattach -m 0 -O 2048 >/dev/null; mkdevs
 (MKDEVS=mkdevs; VID_OFFSET=2048; . /t/mkdata.sh 1) 2>&1 | tail -1; mkdevs
 ubiblock -c /dev/ubi0_0; mkdevs

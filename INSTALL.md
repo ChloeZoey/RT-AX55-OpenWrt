@@ -153,9 +153,10 @@ in if a setting ever locks you out.
 firmware, replacing steps 4 and 5: no adapter, no opening the case.
 
 **Nobody has run it on a router yet.** It has only passed a simulation.
-If OpenWrt then failed to start, the serial console could be the only way
-back, so for now it is for people who have an adapter in the drawer and
-are willing to report how it went.
+If OpenWrt then failed to start, the ways back would be ASUS's rescue
+mode (see "If something goes wrong"; untried with this port) or the
+serial console, so for now it is for people who have an adapter in the
+drawer and are willing to report how it went.
 
 1. Do steps 1 to 3 (SSH stays enabled in the ASUS web interface).
 2. Connect the PC to a yellow LAN port. Unplug the blue WAN port.
@@ -235,6 +236,14 @@ Know before you do this:
 - **The router seems dead after a failed step:** switch it off and on. The
   boot ROM picks whichever slot is complete, which is the stock firmware
   unless the installation finished.
+- **OpenWrt does not start and you have no serial console:** the boot
+  loader has ASUS's rescue mode built in, and OpenWrt's slot uses that
+  same boot loader. Hold the reset button while switching the router on
+  until the power light blinks slowly, then use ASUS's "Firmware
+  Restoration" tool, or a browser at 192.168.1.1 with the PC set to a
+  fixed 192.168.1.x address, to upload the stock firmware file. **This has
+  not been tried with this port**; it is the documented ASUS procedure
+  and the code for it is present in the boot loader.
 - **Your home network lost its internet during the installation:** the
   router was connected to it. Unplug that cable; see step 5.
 
