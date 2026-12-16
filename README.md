@@ -47,6 +47,9 @@ it and cannot support it. Use this repository's issue tracker instead.
 | LEDs off switch, WPS button as LED or Wi-Fi switch, own web page | works, see [INSTALL.md](INSTALL.md#rt-ax55-extras) |
 | Going back to the stock firmware and returning | works, see [INSTALL.md](INSTALL.md) |
 
+For how this compares with the stock firmware in features, security and
+privacy, see [docs/comparison.md](docs/comparison.md).
+
 ## What does not work, or is untested
 
 - **5 GHz radar (DFS) channels 52-144** are switched off. Only 36-48 and
