@@ -1,0 +1,22 @@
+# Only the port's own source is published.  Everything else in this
+# directory is either private to one router (flash backups, calibration,
+# logs with addresses) or vendor code that may not be redistributed
+# (firmware files, extracted drivers, built images).
+/*
+!/.gitignore
+!/README.md
+!/INSTALL.md
+!/LICENSE
+!/build.sh
+!/install.sh
+!/docs/
+!/port/
+!/tools/
+__pycache__/
+*.pyc
+*.o_shipped
+*.ko
+*.nvm
+*.bin
+*.elf
+*.w

@@ -1,0 +1,83 @@
+#!/bin/sh
+# Install a kernel into one firmware slot of the RT-AX55 by updating the UBI
+# volumes the stock bootloader reads. The other slot is never touched, and the
+# slot's metadata is rewritten last, so an interrupted run leaves the old
+# (lower-numbered) slot state in place.
+#
+#   slot-install MTDNUM FILESTRUCT METADATA [ROOTFS]
+#   slot-install MTDNUM rootfs ROOTFS
+#
+# The second form only replaces the content of rootfs_ubifs. It resizes
+# nothing and leaves the boot files and the slot's metadata as they are, so
+# the bootloader's choice of slot does not change.
+#
+# FILESTRUCT and METADATA are built on the PC with tools/bcm_bootfs.py.
+# ROOTFS (optional) replaces the content of the rootfs_ubifs volume; without
+# it that volume keeps its content and is only shrunk to make room.
+# Environment: VID_OFFSET (passed to ubiattach -O), KEEP_ROOTFS_LEBS (default 248).
+set -e
+[ $# -ge 3 ] || { sed -n '2,17p' "$0"; exit 1; }
+MTD=$1; FS=$2; MD=$3; ROOT=$4; ONLYROOT=
+if [ "$2" = rootfs ]; then ONLYROOT=1; ROOT=$3; FS=; MD=; fi
+for f in $FS $MD $ROOT; do [ -s "$f" ] || { echo "missing $f"; exit 1; }; done
+
+find_ubi() {
+	U=
+	for d in /sys/class/ubi/ubi[0-9]*; do
+		[ -f $d/mtd_num ] || continue
+		[ "$(cat $d/mtd_num)" = "$MTD" ] && U=${d##*/}
+	done
+	[ -n "$U" ]
+}
+find_ubi || ubiattach -m "$MTD" ${VID_OFFSET:+-O $VID_OFFSET} /dev/ubi_ctrl
+find_ubi || true
+[ -n "$U" ] || { echo "mtd$MTD did not attach as UBI"; exit 1; }
+LEB=$(cat /sys/class/ubi/$U/eraseblock_size)
+
+vol() { # name -> ubiX_Y
+	for v in /sys/class/ubi/${U}_*; do
+		[ "$(cat $v/name)" = "$1" ] && { echo ${v##*/}; return; }
+	done
+	echo "volume $1 not found on $U" >&2; exit 1
+}
+V_FS=$(vol filestruct_full.bin); V_MD=$(vol METADATA); V_MC=$(vol METADATACOPY); V_RT=$(vol rootfs_ubifs)
+size() { wc -c < "$1"; }
+lebs() { echo $(( ($(size "$1") + LEB - 1) / LEB )); }
+id() { echo ${1##*_}; }
+echo "$U: LEB $LEB; filestruct=$V_FS metadata=$V_MD/$V_MC rootfs=$V_RT"
+[ "$(cat /sys/class/ubi/$U/ro_mode)" = 0 ] || { echo "$U is read-only; nothing written"; exit 1; }
+chk() { # volume file
+	a=$(dd if=/dev/$1 bs=$LEB 2>/dev/null | head -c $(size "$2") | md5sum | cut -d' ' -f1)
+	b=$(md5sum < "$2" | cut -d' ' -f1)
+	[ "$a" = "$b" ] || { echo "VERIFY FAILED on $1; slot metadata NOT updated"; exit 1; }
+	echo "verified $1"
+}
+if [ -n "$ONLYROOT" ]; then
+	[ "$(lebs "$ROOT")" -le "$(cat /sys/class/ubi/$V_RT/reserved_ebs)" ] || { echo "root filesystem larger than the volume"; exit 1; }
+	ubiupdatevol /dev/$V_RT "$ROOT"
+	chk $V_RT "$ROOT"
+	sync
+	echo "done: root filesystem of mtd$MTD replaced; boot files and metadata untouched"
+	exit 0
+fi
+[ "$(size "$MD")" -le "$LEB" ] || { echo "METADATA larger than one LEB"; exit 1; }
+
+# 1. make room: rootfs volume first
+if [ -n "$ROOT" ]; then
+	ubirsvol /dev/$U -n $(id $V_RT) -s $(( ($(lebs "$ROOT") + 2) * LEB ))
+else
+	ubirsvol /dev/$U -n $(id $V_RT) -s $(( ${KEEP_ROOTFS_LEBS:-248} * LEB ))
+fi
+# 2. boot files (static volume: grow if needed, then rewrite)
+NEED=$(lebs "$FS"); HAVE=$(cat /sys/class/ubi/$V_FS/reserved_ebs)
+[ "$NEED" -le "$HAVE" ] || ubirsvol /dev/$U -n $(id $V_FS) -s $(( NEED * LEB ))
+ubiupdatevol /dev/$V_FS "$FS"
+[ -z "$ROOT" ] || ubiupdatevol /dev/$V_RT "$ROOT"
+# 3. verify what was written before declaring the slot bootable
+chk $V_FS "$FS"
+[ -z "$ROOT" ] || chk $V_RT "$ROOT"
+# 4. slot state, copy first
+ubiupdatevol /dev/$V_MC "$MD"; chk $V_MC "$MD"
+ubiupdatevol /dev/$V_MD "$MD"; chk $V_MD "$MD"
+sync
+echo "done: mtd$MTD updated"

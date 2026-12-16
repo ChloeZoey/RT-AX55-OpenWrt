@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * ASUS RT-AX55 Wi-Fi experiment tree: the DSA tree plus the virtual PCI
+ * host for the two on-chip radios.  The host driver powers the radio
+ * cores up through the PMB when it probes (untested on hardware); boot
+ * with bcmbca_vpci.powerup=0 to skip that.
+ */
+
+#include "bcm6755-asus-rt-ax55-dsa.dts"
+
+&wifi_vpci {
+	status = "okay";
+};

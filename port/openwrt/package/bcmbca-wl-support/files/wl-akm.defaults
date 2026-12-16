@@ -1,0 +1,10 @@
+#!/bin/sh
+# The wl driver advertises at most two key management suites in its beacon.
+# OpenWrt's WPA2/WPA3 mixed mode asks for three (SAE, WPA-PSK,
+# WPA-PSK-SHA256); the driver then leaves WPA-PSK out of the beacon, which
+# no longer matches what hostapd sends in the key handshake, and stations
+# refuse to connect.  Use the pair the vendor firmware uses: SAE + WPA-PSK.
+f=/usr/share/ucode/wifi/iface.uc
+[ -f "$f" ] || exit 0
+sed -i "/case 'psk-sae':/,/break;/{/if (config.ieee80211w)\$/{N;/WPA-PSK-SHA256/d}}" "$f"
+exit 0

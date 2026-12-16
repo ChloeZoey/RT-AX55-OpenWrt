@@ -1,0 +1,55 @@
+#!/bin/sh
+# wanled: WAN LED shows internet state, like the stock firmware.
+#   blue (with activity) = internet reachable; red = no cable or no internet.
+# Hosts to probe: uci system.wanled.hosts (space separated), else the defaults.
+BLUE=/sys/class/leds/blue:wan
+RED=/sys/class/leds/red:wan
+[ -d "$BLUE" ] && [ -d "$RED" ] || exit 0
+
+HOSTS=$(uci -q get system.wanled.hosts)
+[ -n "$HOSTS" ] || HOSTS="1.1.1.1 8.8.8.8 9.9.9.9"
+INTERVAL=$(uci -q get system.wanled.interval)
+[ -n "$INTERVAL" ] || INTERVAL=10
+
+wan_dev() {
+	local d
+	d=$(uci -q get network.wan.device)
+	echo "${d:-eth0}"
+}
+
+online() {
+	local h
+	[ "$(cat /sys/class/net/$(wan_dev)/carrier 2>/dev/null)" = 1 ] || return 1
+	for h in $HOSTS; do
+		ping -c 1 -W 2 "$h" >/dev/null 2>&1 && return 0
+	done
+	return 1
+}
+
+show() {
+	if [ "$1" = up ]; then
+		echo none > $RED/trigger; echo 0 > $RED/brightness
+		echo netdev > $BLUE/trigger
+		echo "$(wan_dev)" > $BLUE/device_name
+		echo 1 > $BLUE/link; echo 1 > $BLUE/tx; echo 1 > $BLUE/rx
+	else
+		echo none > $BLUE/trigger; echo 0 > $BLUE/brightness
+		echo none > $RED/trigger; echo 1 > $RED/brightness
+	fi
+}
+
+state=""; fails=0
+while :; do
+	if online; then
+		fails=0; new=up
+	else
+		fails=$((fails + 1))
+		# one lost probe round is not an outage, except at start-up
+		if [ $fails -ge 2 ] || [ -z "$state" ]; then new=down; else new=$state; fi
+	fi
+	if [ "$new" != "$state" ]; then
+		show $new; state=$new
+		logger -t wanled "internet $state"
+	fi
+	sleep "$INTERVAL"
+done

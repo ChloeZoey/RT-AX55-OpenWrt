@@ -1,0 +1,36 @@
+#!/bin/sh
+# Choose which firmware the router starts next.
+#
+#   rtax55-boot-stock            the stock firmware (slot 1)
+#   rtax55-boot-stock --openwrt  OpenWrt again (undo, before restarting)
+#   rtax55-boot-stock --show     only print both slots' sequence numbers
+#
+# The boot ROM starts the slot with the higher sequence number.  This
+# rewrites only the number of OpenWrt's own slot; the stock slot is read,
+# never written.  Nothing restarts by itself.
+. /lib/functions.sh
+include /lib/upgrade
+TAB=/lib/upgrade/rtax55-seqtable.bin
+
+ubi="$(nand_find_ubi "$RTAX55_SLOT")"
+[ -n "$ubi" ] || { echo "OpenWrt's slot is not attached"; exit 1; }
+md="$(nand_find_volume $ubi METADATA)"; mc="$(nand_find_volume $ubi METADATACOPY)"
+v="$(rtax55_vendor_seq)"
+[ -n "$v" ] || { echo "the stock slot's sequence number cannot be read; nothing changed"; exit 1; }
+echo "stock slot: $v   OpenWrt slot: $(rtax55_seq_read $md)"
+case "$1" in
+--show) exit 0 ;;
+--openwrt) new="$(rtax55_seq_add $v 1)" ;;
+"") new="$(rtax55_seq_add $v -1)" ;;
+*) sed -n '2,10p' "$0"; exit 1 ;;
+esac
+[ -s "$TAB" ] || { echo "$TAB is missing; nothing changed"; exit 1; }
+rtax55_put_rec "$TAB" $new $mc && rtax55_put_rec "$TAB" $new $md || { echo "WRITING FAILED: check with --show before restarting"; exit 1; }
+sync
+if [ -z "$1" ]; then
+	echo "The next start is the STOCK firmware."
+	echo "It will erase OpenWrt's settings. Getting back to OpenWrt afterwards"
+	echo "needs the serial installer. To undo now: rtax55-boot-stock --openwrt"
+else
+	echo "The next start is OpenWrt."
+fi

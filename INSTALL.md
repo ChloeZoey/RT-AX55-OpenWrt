@@ -1,0 +1,205 @@
+# Installing OpenWrt on the ASUS RT-AX55
+
+Plan for an afternoon. Most of the time is the PC compiling by itself.
+
+**Difficulty:** you need to open the router, connect three wires to its
+circuit board, and type commands in a Linux terminal. If that is new to
+you, read the whole page once before starting.
+
+**Safety net:** until step 5 writes to the router, switching it off and on
+brings the stock firmware back. After that, the stock firmware is still
+there in the other firmware slot (see "Going back to stock").
+
+## What you need
+
+- An ASUS RT-AX55, hardware version 1.0, running stock firmware
+  **3.0.0.4.386_53370**. Update or downgrade to exactly that version in the
+  ASUS web interface first; it is the only one this port was developed on.
+- A PC running Linux with about 20 GB of free disk space.
+- A **3.3 V USB serial adapter** (often sold as "USB to TTL", with a
+  CP2102, CH340 or FT232 chip) and three jumper wires. **Not** an RS-232
+  adapter and not a 5 V one: either can destroy the router's serial port.
+- A network port on the PC that you can dedicate to the router for an hour.
+  A USB network adapter is ideal, because your normal connection keeps
+  working.
+- A network cable.
+
+## Step 1: save your router's calibration file
+
+Every router has a small file with its own radio calibration and MAC
+addresses. OpenWrt needs it, and it cannot be recreated, so copy it off the
+router and keep it somewhere safe.
+
+1. In the ASUS web interface go to **Administration > System**, set
+   **Enable SSH** to "LAN only" and apply.
+2. On the PC, with `admin` replaced by your router login name:
+
+       ssh admin@192.168.50.1 'cat /mnt/nvram/nvram.nvm' > calibration.nvm
+
+   It asks for your router password. The file should be a few kilobytes.
+   If the command fails or the file is empty, you can still continue
+   without it (leave it off the `import-stock.sh` command in step 3):
+   OpenWrt then reads the calibration from the router's flash each time it
+   starts. Having your own copy is still the safer choice.
+
+**Never share this file**; it identifies your router.
+
+## Step 2: get the stock firmware file
+
+Download firmware **3.0.0.4.386_53370** for the RT-AX55 from ASUS's
+support site and unzip it. You get a file ending in `.w`. It is only read
+on the PC to take the Wi-Fi driver out of it; it is not flashed.
+
+## Step 3: build
+
+Install OpenWrt's build requirements for your distribution (compiler,
+`git`, `python3`, `squashfs-tools` and so on), as listed at
+<https://openwrt.org/docs/guide-developer/toolchain/install-buildsystem>.
+Also install a TFTP server: the package is called `tftp-server` on Fedora
+and `tftpd-hpa` on Debian and Ubuntu.
+
+Then, in this project's directory:
+
+    tools/import-stock.sh /path/to/RT-AX55_3.0.0.4_386_53370-xxxx.w /path/to/calibration.nvm
+    ./build.sh
+
+The first build downloads OpenWrt and compiles everything, which takes one
+to two hours. When it prints "Done", the firmware is in `out/`.
+
+The files in `out/` and `stock/` contain Broadcom's and ASUS's code and
+your calibration. They are for your router only. Do not upload them.
+
+## Step 4: connect the serial adapter
+
+Unplug the router's power. Open the case and find the 4-pin serial header
+on the circuit board.
+
+> The header's position and pin order are not documented in this guide
+> yet. Until they are, identify the pins with a multimeter or from photos
+> of the RT-AX55 board on the OpenWrt forum or wiki before connecting
+> anything.
+
+Connect three wires:
+
+| Router | Adapter |
+|---|---|
+| GND | GND |
+| TX | RX |
+| RX | TX |
+
+Leave the router's 3.3 V pin **unconnected**. The settings are 115200
+baud, 8N1, no flow control; the installer sets them itself.
+
+Plug the adapter into the PC. It should appear as `/dev/ttyUSB0`. If your
+user may not open it, run `sudo usermod -aG dialout $USER` and log out and
+in again.
+
+## Step 5: install
+
+1. Cable the PC's spare network port to the router's **blue WAN port**.
+   Unplug everything else from the router, **especially your home
+   network**: while it is being installed the router uses the address
+   192.168.1.1 and would knock a home network with the same address range
+   offline.
+2. Start the small file server the router downloads from:
+
+       sudo tools/tftp-lab.sh up
+
+   It moves the USB network adapter into a sealed-off network of its own,
+   so nothing else on your PC is affected. If you use a built-in port
+   instead of a USB adapter, give its name: `sudo IF=enp3s0 tools/tftp-lab.sh up`.
+3. Run the installer and follow what it says:
+
+       ./install.sh
+
+   It asks you to switch the router off and on, then works by itself for a
+   few minutes. It asks before it writes anything, checks every byte it
+   wrote, and tells you plainly if a step fails and what state the router
+   is in.
+
+When it prints "Finished":
+
+    sudo tools/tftp-lab.sh down
+
+## Step 6: first setup
+
+1. Move the PC's cable to a **yellow LAN port**.
+2. Open <http://192.168.50.1> and log in as `root` with an empty password.
+3. Set a password at once (**System > Administration**).
+4. Wi-Fi is off after installation. Switch it on under **Network >
+   Wireless**: edit each of the two radios, give the network a name, choose
+   WPA2/WPA3 and a password, then Save & Apply. Set your country code on
+   both radios.
+5. Now connect the WAN port to your modem or existing network.
+6. Save your settings to the PC and keep the file:
+
+       ssh root@192.168.50.1 'sysupgrade -b -' > rt-ax55-settings.tgz
+
+You can unplug the serial adapter and close the case. Consider leaving the
+three wires attached and tucked inside: the serial console is the way back
+in if a setting ever locks you out.
+
+## The lights
+
+| LED | Meaning |
+|---|---|
+| Power | on while the router runs |
+| WAN blue | cable connected and the internet answers |
+| WAN red | no cable, or no internet |
+| LAN | a cable is connected to one of the LAN ports |
+| 2.4G / 5G | that Wi-Fi network is on; flickers with traffic |
+
+## Upgrading later
+
+Build again (`git pull`, then `./build.sh`; this takes minutes), then with
+the PC on a LAN port:
+
+    scp -O out/install/rt-ax55-sysupgrade.bin root@192.168.50.1:/tmp/
+    ssh root@192.168.50.1 sysupgrade /tmp/rt-ax55-sysupgrade.bin
+
+Settings are kept. No serial cable is needed. If power fails during the
+upgrade, the router starts the stock firmware instead of a half-written
+OpenWrt; install again from step 5.
+
+## Recovering from a bad setting
+
+- **Factory reset:** hold the reset button for 10 seconds while the router
+  is running. It erases OpenWrt's settings and restarts.
+- **Failsafe mode:** with the serial console attached, press `f` and Enter
+  when the boot messages say so. You get a shell where `firstboot` resets
+  the settings. The router also answers on LAN port 1 at 192.168.1.1 in
+  this mode.
+
+## Going back to stock
+
+The stock firmware is still in firmware slot 1. Log in to OpenWrt (SSH or
+the serial console) and run:
+
+    rtax55-boot-stock
+    reboot
+
+The first command tells the router to start the stock firmware next time;
+it changes one number in OpenWrt's own slot and does not touch the stock
+slot. To change your mind before restarting: `rtax55-boot-stock --openwrt`.
+
+Know before you do this:
+
+- **The stock firmware erases OpenWrt's settings** the first time it
+  starts. Take a settings backup first.
+- **Coming back to OpenWrt** means running `./install.sh` again with the
+  serial cable.
+
+## If something goes wrong
+
+- **`install.sh` says the bootloader prompt was not reached:** the serial
+  wiring is the usual cause. Swap the RX and TX wires and try again.
+- **"could not reach the PC" / command status -18:** the cable must be in
+  the blue WAN port, and `sudo tools/tftp-lab.sh up` must be running.
+- **The router seems dead after a failed step:** switch it off and on. The
+  boot ROM picks whichever slot is complete, which is the stock firmware
+  unless the installation finished.
+- **Your home network lost its internet during the installation:** the
+  router was connected to it. Unplug that cable; see step 5.
+
+`install.sh` keeps a complete log of the serial console under `logs/`.
+Look through it before sharing: it contains your router's MAC addresses.

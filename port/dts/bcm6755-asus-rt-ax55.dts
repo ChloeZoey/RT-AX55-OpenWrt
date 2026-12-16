@@ -1,0 +1,432 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * ASUS RT-AX55 (HwVer 1.0, HwId B) - BCM6755 (BCM47622 family)
+ *
+ * First-boot bring-up tree: UART, timer, SPI NAND (read-only), buttons/LEDs
+ * are NOT wired yet. Facts come from the stock DTB and the stock kernel log
+ * (see stock/dtb and stock/device-info).
+ *
+ * Differences from mainline bcm47622.dtsi that this board needs:
+ *  - stock CFE provides no PSCI; secondary cores use vendor "brcm,bca-smp".
+ *    We must not issue SMC calls; see the cpu nodes below.
+ *  - CNTFRQ is not programmed by the bootloader; timer runs at 50 MHz.
+ *  - flash is SPI NAND (Fudan FM25S01) on HSSPI, not parallel NAND.
+ */
+
+/dts-v1/;
+
+/* stock DTB reserves these; 0x04000000 is used by CFE to hand over data */
+/memreserve/ 0x04000000 0x00100000;
+
+#include "bcm47622.dtsi"
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+
+/ {
+	model = "ASUS RT-AX55";
+	compatible = "asus,rt-ax55", "brcm,bcm6755", "brcm,bcm47622", "brcm,bcmbca";
+
+	aliases {
+		serial0 = &uart0;
+		led-boot = &led_power;
+		led-failsafe = &led_power;
+		led-running = &led_power;
+		led-upgrade = &led_power;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+		bootargs = "console=ttyAMA0,115200 earlycon=pl011,0xff812000 earlyprintk loglevel=8";
+	};
+
+	/*
+	 * 256 MiB fitted. The first 2 MiB are left out on purpose: the stock
+	 * DTB reserves 0-0x8000 and the stock kernel is linked at 0x18000, so
+	 * the bootloader evidently keeps something in low memory (most likely
+	 * the code the parked secondary cores run). Mainline would otherwise
+	 * put its page tables at 0x4000. Revisit once that is understood.
+	 */
+	memory@200000 {
+		device_type = "memory";
+		reg = <0x00200000 0x0fe00000>;
+	};
+
+	/delete-node/ psci;
+};
+
+/*
+ * Secondary cores: CFE holding pen, released through GPIO.GeneralPurpose
+ * (0xff800568; under stock it holds 0x002b0328, an address inside the stock
+ * kernel's text, which confirms the mechanism). Needs patches/0002. bootargs still carry for the
+ * first boot; drop it at the console to try all four cores.
+ */
+&CA7_0 { /delete-property/ enable-method; };
+&CA7_1 { enable-method = "brcm,bca-smp"; };
+&CA7_2 { enable-method = "brcm,bca-smp"; };
+&CA7_3 { enable-method = "brcm,bca-smp"; };
+
+/ {
+	smp-entry@ff800568 {
+		compatible = "brcm,bca-cfe-smp-entry";
+		reg = <0xff800568 0x4>;
+	};
+};
+
+/ {
+	timer {
+		clock-frequency = <50000000>;
+	};
+};
+
+/*
+ * Ethernet. Disabled here so the plain DTB stays a minimal first-boot image;
+ * bcm6755-asus-rt-ax55-eth.dts turns these on.
+ *
+ *   sysport0 -> SoC internal gigabit PHY (MDIO addr 8) -> WAN jack   (stock eth0)
+ *   sysport1 -> RGMII, fixed 1000/full -> Realtek RTL8367S -> LAN1-4 (stock eth1)
+ *
+ * No interrupts are wired: the driver polls (see bcmbca_sysport.c).
+ * The switch node (under &mdio) is separate and also disabled by default;
+ * bcm6755-asus-rt-ax55-dsa.dts enables it.
+ */
+/ {
+	soc-eth@80400000 {
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		sysport0: ethernet@80400000 {
+			compatible = "brcm,bcm47622-systemport";
+			reg = <0x80400000 0x10000>;
+			brcm,misc = <&sysport_misc>;
+			brcm,port = <0>;
+			/*
+			 * Stock /proc/interrupts shows raw GIC ids 128/129 here and
+			 * 134/135 on the second port. Verified on hardware
+			 * 2026-12-11: both pairs fire and ping time drops.
+			 */
+			interrupts = <GIC_SPI 96 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 97 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "rx", "tx";
+			phy-mode = "gmii";
+			phy-handle = <&gphy>;
+			status = "disabled";
+		};
+
+		sysport_misc: syscon@80411000 {
+			compatible = "brcm,bcm47622-sysport-misc", "syscon";
+			reg = <0x80411000 0x100>;
+		};
+
+		mdio: mdio@80411300 {
+			compatible = "brcm,unimac-mdio";
+			reg = <0x80411300 0x8>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+
+			gphy: ethernet-phy@8 {
+				reg = <8>;
+			};
+
+			/*
+			 * Realtek RTL8367S (chip id 0x6367 per the stock log),
+			 * managed over this MDIO bus at address 29 (seen in the
+			 * stock MDIO command register). CPU side is its ext
+			 * interface 2 = port 7, RGMII to sysport1.
+			 * Verified on hardware 2026-12-11: without the 2 ns
+			 * transmit delay on port 7 every frame towards the SoC
+			 * fails its FCS; with it DHCP and ping work with no
+			 * errors. Switch port 3 is the socket marked LAN1 and
+			 * the order is reversed; all four were plugged in turn.
+			 * No reset GPIO was needed.
+			 */
+			switch@29 {
+				compatible = "realtek,rtl8365mb";
+				reg = <29>;
+				status = "disabled";
+
+				ethernet-ports {
+					#address-cells = <1>;
+					#size-cells = <0>;
+
+					port@0 { reg = <0>; label = "lan4"; phy-handle = <&swphy0>; };
+					port@1 { reg = <1>; label = "lan3"; phy-handle = <&swphy1>; };
+					port@2 { reg = <2>; label = "lan2"; phy-handle = <&swphy2>; };
+					port@3 { reg = <3>; label = "lan1"; phy-handle = <&swphy3>; };
+
+					port@7 {
+						reg = <7>;
+						ethernet = <&sysport1>;
+						phy-mode = "rgmii";
+						tx-internal-delay-ps = <2000>;
+
+						fixed-link {
+							speed = <1000>;
+							full-duplex;
+						};
+					};
+				};
+
+				mdio {
+					compatible = "realtek,smi-mdio";
+					#address-cells = <1>;
+					#size-cells = <0>;
+
+					swphy0: ethernet-phy@0 { reg = <0>; };
+					swphy1: ethernet-phy@1 { reg = <1>; };
+					swphy2: ethernet-phy@2 { reg = <2>; };
+					swphy3: ethernet-phy@3 { reg = <3>; };
+				};
+			};
+		};
+
+		sysport1: ethernet@80500000 {
+			compatible = "brcm,bcm47622-systemport";
+			reg = <0x80500000 0x10000>;
+			brcm,misc = <&sysport_misc>;
+			brcm,port = <1>;
+			interrupts = <GIC_SPI 102 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 103 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "rx", "tx";
+			phy-mode = "rgmii";
+			status = "disabled";
+
+			fixed-link {
+				speed = <1000>;
+				full-duplex;
+			};
+		};
+	};
+};
+
+/*
+ * Peripheral block extras (offsets from 47622_map_part.h, values checked in
+ * the stock register dump):
+ *  - watchdog at 0x480 counts 50 MHz ticks (stock default count 0x59682f00 = 30 s)
+ *  - soft reset is bit 0 of WDTimerCtl (0x48c)
+ *  - GPIO bank 0: direction at 0x500, data at 0x520
+ */
+/ {
+	wdt_clk: wdt-clk {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <50000000>;
+	};
+
+	reboot {
+		compatible = "syscon-reboot";
+		regmap = <&twd>;
+		offset = <0x8c>;
+		mask = <0x1>;
+	};
+
+	/*
+	 * Reset = GPIO 9, WPS = GPIO 4, both active low and inputs under stock
+	 * (nvram btn_rst_gpio=4105, btn_wps_gpio=4100; direction reg 0x0000c400).
+	 * Polled: the external-interrupt routing is not described yet.
+	 */
+	keys {
+		compatible = "gpio-keys-polled";
+		poll-interval = <100>;
+
+		button-reset {
+			label = "reset";
+			linux,code = <KEY_RESTART>;
+			gpios = <&gpio0 9 GPIO_ACTIVE_LOW>;
+		};
+
+		button-wps {
+			label = "wps";
+			linux,code = <KEY_WPS_BUTTON>;
+			gpios = <&gpio0 4 GPIO_ACTIVE_LOW>;
+		};
+	};
+
+	/*
+	 * Wi-Fi LEDs are plain GPIO outputs, low = lit (found 2026-12-15: stock
+	 * holds 14 and 15 low; pulling 14 low lights "2.4G").
+	 */
+	leds {
+		compatible = "gpio-leds";
+
+		led-wlan2g {
+			color = <LED_COLOR_ID_BLUE>;
+			function = LED_FUNCTION_WLAN_2GHZ;
+			gpios = <&gpio0 14 GPIO_ACTIVE_LOW>;
+		};
+
+		led-wlan5g {
+			color = <LED_COLOR_ID_BLUE>;
+			function = LED_FUNCTION_WLAN_5GHZ;
+			gpios = <&gpio0 15 GPIO_ACTIVE_LOW>;
+		};
+	};
+};
+
+&{/bus@ff800000} {
+	/*
+	 * SoC "CLED" controller. Channels found by experiment on the board
+	 * (2026-12-15): 5 power, 7 WAN blue, 11 WAN red, 12 LAN; all light
+	 * with the data bit set. The pins are already muxed by the bootloader.
+	 * Channel number = GPIO pin number.
+	 * The two Wi-Fi LEDs are not on this controller.
+	 */
+	led-controller@3000 {
+		compatible = "brcm,bcm47622-cled";
+		reg = <0x3000 0x480>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		led_power: led@5 {
+			reg = <5>;
+			color = <LED_COLOR_ID_BLUE>;
+			function = LED_FUNCTION_POWER;
+			default-state = "on";
+		};
+
+		led_wan: led@7 {
+			reg = <7>;
+			color = <LED_COLOR_ID_BLUE>;
+			function = LED_FUNCTION_WAN;
+			default-state = "off";
+		};
+
+		led_wan_red: led@b {
+			reg = <11>;
+			color = <LED_COLOR_ID_RED>;
+			function = LED_FUNCTION_WAN;
+			default-state = "off";
+		};
+
+		led_lan: led@c {
+			reg = <12>;
+			color = <LED_COLOR_ID_BLUE>;
+			function = LED_FUNCTION_LAN;
+			default-state = "off";
+		};
+	};
+
+	twd: timer-mfd@400 {
+		compatible = "brcm,bcm47622-twd", "simple-mfd", "syscon";
+		reg = <0x400 0x94>;
+		ranges = <0x0 0x400 0x94>;
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		watchdog@80 {
+			compatible = "brcm,bcm6345-wdt";
+			reg = <0x80 0x10>;
+			clocks = <&wdt_clk>;
+			timeout-sec = <80>;
+		};
+	};
+
+	gpio0: gpio-controller@500 {
+		compatible = "brcm,bcm6345-gpio";
+		reg-names = "dirout", "dat";
+		reg = <0x500 0x4>, <0x520 0x4>;
+		gpio-controller;
+		#gpio-cells = <2>;
+	};
+
+	rng@b80 {
+		compatible = "brcm,iproc-rng200";
+		reg = <0xb80 0x28>;
+	};
+};
+
+&uart0 {
+	status = "okay";
+};
+
+&hsspi {
+	status = "okay";
+
+	flash@0 {
+		compatible = "spi-nand";
+		reg = <0>;
+		spi-max-frequency = <50000000>;
+		/* erased blocks carry the vendor's clean marker from spare byte 1 */
+		brcm,bbm-first-byte-only;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			/* layout from stock /proc/mtd; everything read-only for now */
+			partition@0 {
+				label = "cfe-nvram";
+				reg = <0x0000000 0x0100000>;
+				read-only;
+			};
+			partition@100000 {
+				label = "image1";
+				reg = <0x0100000 0x3300000>;
+				read-only;
+			};
+			image2_part: partition@3400000 {
+				label = "image2";
+				reg = <0x3400000 0x3300000>;
+				read-only;
+			};
+			partition@6700000 {
+				label = "misc1";
+				reg = <0x6700000 0x0400000>;
+				read-only;
+			};
+			misc2_part: partition@6b00000 {
+				label = "misc2";
+				reg = <0x6b00000 0x0f00000>;
+				read-only;
+			};
+			partition@7a00000 {
+				label = "misc3";
+				reg = <0x7a00000 0x0100000>;
+				read-only;
+			};
+			partition@7b00000 {
+				label = "data";
+				reg = <0x7b00000 0x0400000>;
+				read-only;
+			};
+		};
+	};
+};
+
+/*
+ * Virtual PCI host for the two on-chip radios (drivers/bcmbca_vpci.c): radio
+ * windows from the stock device tree, D11MAC interrupts SPI 47/51 from the
+ * vendor interrupt table, PMB master at PMC base 0x80200000 + 0x120100.
+ * Disabled until there is a Wi-Fi driver to put on it.
+ */
+/ {
+	wifi_vpci: pci@85000000 {
+		compatible = "brcm,bcm47622-vpci";
+		device_type = "pci";
+		#address-cells = <3>;
+		#size-cells = <2>;
+		bus-range = <1 1>;
+		ranges = <0x02000000 0 0x85000000 0x85000000 0 0x02000000>;
+		reg = <0x85000000 0x01000000>,
+		      <0x86000000 0x01000000>,
+		      <0x80320100 0x20>,
+		      <0x83050000 0x1000>,
+		      <0x83058000 0x1000>,
+		      <0x810a0400 0x100>;
+		reg-names = "wlan0", "wlan1", "pmb",
+			    "ubus-wlan0", "ubus-wlan1", "coherency";
+		/* the first two are the PCI INTA of device 0 and 1; the M2M
+		 * DMA interrupts are requested by the driver itself */
+		interrupts = <GIC_SPI 47 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 51 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 48 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 52 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "wlan0-d11mac", "wlan1-d11mac",
+				  "wlan0-m2m", "wlan1-m2m";
+		status = "disabled";
+	};
+};

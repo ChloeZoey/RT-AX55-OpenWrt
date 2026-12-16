@@ -1,0 +1,8 @@
+#!/bin/sh
+/bin/busybox --install -s /bin
+mount -t proc proc /proc; mount -t sysfs sysfs /sys; mount -t devtmpfs devtmpfs /dev 2>/dev/null
+echo; echo "=== RT-AX55 mainline bring-up initramfs ==="; uname -a
+cat /proc/cpuinfo | grep -E "processor|Hardware|model name"; cat /proc/mtd; grep -E "MemTotal|MemFree" /proc/meminfo
+echo "watchdog: not being fed. If the box resets by itself after ~30-80 s, the"
+echo "bootloader left it armed; run:  watchdog -t 5 /dev/watchdog"
+exec setsid cttyhack /bin/sh

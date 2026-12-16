@@ -1,0 +1,60 @@
+--- a/arch/arm/mach-bcm/Makefile
++++ b/arch/arm/mach-bcm/Makefile
+@@ -59,4 +59,7 @@
+ # BCMBCA
+ ifeq ($(CONFIG_ARCH_BCMBCA),y)
+ obj-$(CONFIG_SMP)		+= bcm63xx_smp.o bcm63xx_pmb.o
++ifeq ($(CONFIG_PLAT_VERSATILE),y)
++obj-$(CONFIG_SMP)		+= bcmbca_cfe_smp.o
++endif
+ endif
+--- /dev/null
++++ b/arch/arm/mach-bcm/bcmbca_cfe_smp.c
+@@ -0,0 +1,47 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Secondary CPU start-up for Broadcom BCA SoCs booted by the legacy CFE
++ * bootloader (no PSCI), e.g. BCM47622/BCM6755 on the ASUS RT-AX55.
++ *
++ * CFE parks the secondary cores in WFI. On wake-up they read an entry address
++ * from the GPIO block's "GeneralPurpose" register and jump to it. This is the
++ * vendor "brcm,bca-smp" enable-method (bcm_arm_smp.c in the Broadcom SDK),
++ * expressed with the generic holding-pen helpers from mach-versatile.
++ *
++ * STATUS: brings up all four cores on the RT-AX55.
++ */
++
++#include <linux/init.h>
++#include <linux/io.h>
++#include <linux/of.h>
++#include <linux/of_address.h>
++#include <linux/smp.h>
++
++#include <asm/memory.h>
++#include <asm/smp.h>
++
++#include "../mach-versatile/platsmp.h"
++
++static void __init bcmbca_cfe_smp_prepare_cpus(unsigned int max_cpus)
++{
++	struct device_node *np;
++	void __iomem *reg;
++
++	np = of_find_compatible_node(NULL, NULL, "brcm,bca-cfe-smp-entry");
++	reg = np ? of_iomap(np, 0) : NULL;
++	of_node_put(np);
++	if (!reg) {
++		pr_warn("bca-smp: no entry register, secondary CPUs stay parked\n");
++		return;
++	}
++
++	writel(__pa_symbol(versatile_secondary_startup), reg);
++	iounmap(reg);
++}
++
++static const struct smp_operations bcmbca_cfe_smp_ops __initconst = {
++	.smp_prepare_cpus	= bcmbca_cfe_smp_prepare_cpus,
++	.smp_secondary_init	= versatile_secondary_init,
++	.smp_boot_secondary	= versatile_boot_secondary,
++};
++CPU_METHOD_OF_DECLARE(bcmbca_cfe_smp, "brcm,bca-smp", &bcmbca_cfe_smp_ops);

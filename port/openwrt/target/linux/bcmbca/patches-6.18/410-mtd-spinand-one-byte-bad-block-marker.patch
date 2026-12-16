@@ -1,0 +1,25 @@
+mtd: spinand: optional one-byte bad block marker
+
+Broadcom CFE and its vendor kernels write a JFFS2 clean marker into the
+spare area of each erased block starting at byte 1, so the usual two-byte
+marker test calls every such block bad. With "brcm,bbm-first-byte-only" on
+the flash node only byte 0 is tested, as those systems do.
+
+--- a/drivers/mtd/nand/spi/core.c	2026-12-14 22:27:45.696215575 -0600
++++ b/drivers/mtd/nand/spi/core.c	2026-12-14 22:27:45.706788849 -0600
+@@ -1007,6 +1007,15 @@
+ 		spinand_read_page(spinand, &req);
+ 	}
+ 
++	/*
++	 * Broadcom's CFE and vendor kernels put a JFFS2 clean marker into the
++	 * spare area of every block they erase, from byte 1 on, and mark a bad
++	 * block in byte 0 only.  On such a flash the second byte says nothing.
++	 */
++	if (of_property_read_bool(spinand->spimem->spi->dev.of_node,
++				  "brcm,bbm-first-byte-only"))
++		return marker[0] != 0xff;
++
+ 	if (marker[0] != 0xff || marker[1] != 0xff)
+ 		return true;
+ 

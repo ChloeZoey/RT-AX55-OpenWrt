@@ -1,0 +1,70 @@
+Subject: mtd: spinand: fmsh: add FM25S01
+
+Flash chip of the ASUS RT-AX55 (JEDEC ID a1 a1). Untested on hardware.
+---
+--- a/drivers/mtd/nand/spi/fmsh.c
++++ b/drivers/mtd/nand/spi/fmsh.c
+@@ -195,7 +195,63 @@
+ 	.free = fm25s01bi3_ooblayout_free,
+ };
+ 
++/*
++ * FM25S01 (non-A): 128 MiB, 2048+128. Parameters taken from the vendor kernel's
++ * bcm63xx_spinand.c, not from a datasheet: 4-bit on-die ECC per 512 bytes,
++ * ECC parity in the upper half of the OOB area. Only single and dual reads are
++ * listed because it is not known whether the board wires the quad pins.
++ */
++static SPINAND_OP_VARIANTS(fm25s01_read_cache_variants,
++		SPINAND_PAGE_READ_FROM_CACHE_1S_1S_2S_OP(0, 1, NULL, 0, 0),
++		SPINAND_PAGE_READ_FROM_CACHE_FAST_1S_1S_1S_OP(0, 1, NULL, 0, 0),
++		SPINAND_PAGE_READ_FROM_CACHE_1S_1S_1S_OP(0, 1, NULL, 0, 0));
++
++static SPINAND_OP_VARIANTS(fm25s01_write_cache_variants,
++		SPINAND_PROG_LOAD_1S_1S_1S_OP(true, 0, NULL, 0));
++
++static SPINAND_OP_VARIANTS(fm25s01_update_cache_variants,
++		SPINAND_PROG_LOAD_1S_1S_1S_OP(false, 0, NULL, 0));
++
++static int fm25s01_ooblayout_ecc(struct mtd_info *mtd, int section,
++				 struct mtd_oob_region *region)
++{
++	if (section)
++		return -ERANGE;
++
++	region->offset = 64;
++	region->length = 64;
++
++	return 0;
++}
++
++static int fm25s01_ooblayout_free(struct mtd_info *mtd, int section,
++				  struct mtd_oob_region *region)
++{
++	if (section)
++		return -ERANGE;
++
++	/* Reserve 2 bytes for the BBM. */
++	region->offset = 2;
++	region->length = 62;
++
++	return 0;
++}
++
++static const struct mtd_ooblayout_ops fm25s01_ooblayout = {
++	.ecc = fm25s01_ooblayout_ecc,
++	.free = fm25s01_ooblayout_free,
++};
++
+ static const struct spinand_info fmsh_spinand_table[] = {
++	SPINAND_INFO("FM25S01",
++		     SPINAND_ID(SPINAND_READID_METHOD_OPCODE_DUMMY, 0xA1),
++		     NAND_MEMORG(1, 2048, 128, 64, 1024, 20, 1, 1, 1),
++		     NAND_ECCREQ(4, 512),
++		     SPINAND_INFO_OP_VARIANTS(&fm25s01_read_cache_variants,
++					      &fm25s01_write_cache_variants,
++					      &fm25s01_update_cache_variants),
++		     0,
++		     SPINAND_ECCINFO(&fm25s01_ooblayout, NULL)),
+ 	SPINAND_INFO("FM25G01B",
+ 		     SPINAND_ID(SPINAND_READID_METHOD_OPCODE_DUMMY, 0xd1),
+ 		     NAND_MEMORG(1, 2048, 128, 64, 1024, 21, 1, 1, 1),

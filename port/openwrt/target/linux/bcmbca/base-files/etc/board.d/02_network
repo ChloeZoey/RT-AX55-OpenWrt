@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+. /lib/functions/uci-defaults.sh
+
+board_config_update
+
+case "$(board_name)" in
+asus,rt-ax55)
+	# eth0 = sysport0 (internal PHY, WAN jack); lan1..4 are DSA ports behind eth1
+	ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "eth0"
+	# keep the stock LAN subnet during bring-up
+	ucidef_set_interface "lan" ipaddr "192.168.50.1"
+	;;
+esac
+
+board_config_flush
+
+exit 0

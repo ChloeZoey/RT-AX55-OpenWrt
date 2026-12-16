@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * ASUS RT-AX55 with its root filesystem in firmware slot 2: the squashfs in
+ * the slot's "rootfs_ubifs" volume, read through ubiblock.  The device tree
+ * is appended to the kernel, so this command line is used whether the
+ * kernel comes from the slot (through the stock bootloader) or over TFTP.
+ * Settings are kept in the "rootfs_data"
+ * volume of a second UBI device on misc2 (the stock firmware's /jffs),
+ * until that volume exists (out/tftp/mkdata.sh)
+ * the attach fails harmlessly and the overlay is in RAM.
+ */
+
+#include "bcm6755-asus-rt-ax55-wifi.dts"
+
+/ {
+	chosen {
+		bootargs = "console=ttyAMA0,115200 earlycon=pl011,0xff812000 ubi.mtd=image2 ubi.mtd=misc2 ubi.block=0,rootfs_ubifs root=/dev/ubiblock0_0 rootfstype=squashfs rootwait";
+	};
+};
+
+&misc2_part {
+	/delete-property/ read-only;
+};
+
+/* written only by sysupgrade (lib/upgrade/platform.sh) */
+&image2_part {
+	/delete-property/ read-only;
+};

@@ -1,0 +1,29 @@
+Subject: net: broadcom: build bcmbca_sysport
+
+The driver source is supplied through the target files/ overlay.
+---
+--- a/drivers/net/ethernet/broadcom/Kconfig
++++ b/drivers/net/ethernet/broadcom/Kconfig
+@@ -190,6 +190,15 @@
+ 	  Say Y here if you want to use the Broadcom iProc Gigabit Ethernet
+ 	  controller through the generic platform interface
+ 
++config BCMBCA_SYSPORT
++	tristate "Broadcom BCA SYSTEMPORT v2.0 (BCM47622/BCM6755)"
++	depends on ARCH_BCMBCA || COMPILE_TEST
++	select PHYLIB
++	select MFD_SYSCON
++	select FIXED_PHY
++	help
++	  Ethernet MAC found in BCM47622-family SoCs.
++
+ config SYSTEMPORT
+ 	tristate "Broadcom SYSTEMPORT internal MAC support"
+ 	depends on HAS_IOMEM
+--- a/drivers/net/ethernet/broadcom/Makefile
++++ b/drivers/net/ethernet/broadcom/Makefile
+@@ -19,3 +19,4 @@
+ obj-$(CONFIG_BNXT) += bnxt/
+ obj-$(CONFIG_BCMASP) += asp2/
+ obj-$(CONFIG_BNGE) += bnge/
++obj-$(CONFIG_BCMBCA_SYSPORT) += bcmbca_sysport.o

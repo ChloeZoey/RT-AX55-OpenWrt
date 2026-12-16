@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Kept for the old image name only: the Ethernet interrupts are now in the
+ * base tree, so this is the same as -dsa.
+ */
+
+#include "bcm6755-asus-rt-ax55-dsa.dts"

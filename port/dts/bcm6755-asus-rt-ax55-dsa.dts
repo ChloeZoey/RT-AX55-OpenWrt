@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/* ASUS RT-AX55 bring-up tree: Ethernet MACs plus the RTL8367S as a DSA switch (untested). */
+
+#include "bcm6755-asus-rt-ax55-eth.dts"
+
+&mdio {
+	switch@29 { status = "okay"; };
+};

@@ -1,0 +1,34 @@
+#!/bin/sh /etc/rc.common
+# The Wi-Fi driver reads its board data from /lib/firmware/c41/nvram.txt
+# when its module loads (S10boot).  If the image was built without this
+# unit's calibration, take it from the router's manufacturing partition
+# (misc1, read-only) before that.
+
+START=09
+
+boot() {
+	local f=/lib/firmware/c41/nvram.txt m u d
+	grep -q "^# from this unit" "$f" 2>/dev/null && return 0
+	m=$(grep '"misc1"' /proc/mtd | cut -d: -f1 | sed 's/mtd//')
+	[ -n "$m" ] || return 0
+	ubiattach -m "$m" >/dev/null 2>&1
+	for d in /sys/class/ubi/ubi[0-9]*; do
+		[ -f $d/mtd_num ] && [ "$(cat $d/mtd_num)" = "$m" ] && u=${d##*/}
+	done
+	[ -n "$u" ] || { logger -t wl-calibration "misc1 did not attach; Wi-Fi uses board defaults"; return 0; }
+	mkdir -p /tmp/wlcal
+	if mount -t ubifs -o ro "$u:nvram" /tmp/wlcal 2>/dev/null; then
+		if tr '\0' '\n' < /tmp/wlcal/nvram.nvm 2>/dev/null | grep -q -E '^(sb/[01]/|[01]:)macaddr='; then
+			mkdir -p /lib/firmware/c41
+			{ echo "# from this unit's manufacturing partition (misc1, nvram.nvm)"
+			  tr '\0' '\n' < /tmp/wlcal/nvram.nvm | grep '='; } > "$f.new" && mv "$f.new" "$f"
+			logger -t wl-calibration "calibration taken from the manufacturing partition"
+		else
+			logger -t wl-calibration "no calibration file in misc1; Wi-Fi uses board defaults"
+		fi
+		umount /tmp/wlcal
+	fi
+	rmdir /tmp/wlcal 2>/dev/null
+	ubidetach -m "$m" >/dev/null 2>&1
+	return 0
+}

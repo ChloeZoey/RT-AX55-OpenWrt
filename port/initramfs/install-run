@@ -1,0 +1,10 @@
+#!/bin/sh
+# Fetched and run on the router by install.sh (as go.sh) inside the
+# RAM-booted installer: download the install files from the PC and run
+# first-install.  Prints INSTALL-RUN FAILED on any error.
+S=192.168.1.100
+cd /tmp || exit 1
+for f in first-install slot-install filestruct.bin root.squashfs seqtable.bin; do
+	tftp -g -r $f $S || { echo "INSTALL-RUN FAILED: could not fetch $f"; exit 1; }
+done
+sh ./first-install filestruct.bin root.squashfs seqtable.bin || echo "INSTALL-RUN FAILED"

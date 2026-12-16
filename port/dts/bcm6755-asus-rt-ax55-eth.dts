@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/* ASUS RT-AX55 bring-up tree with the Ethernet MACs enabled. */
+
+#include "bcm6755-asus-rt-ax55.dts"
+
+&mdio { status = "okay"; };
+&sysport0 { status = "okay"; };
+&sysport1 { status = "okay"; };

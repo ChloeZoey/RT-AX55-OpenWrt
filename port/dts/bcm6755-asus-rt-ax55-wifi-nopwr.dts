@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * As the Wi-Fi experiment tree, but the virtual PCI host does not touch
+ * the radio power controller (PMB).  For telling a power-up fault apart
+ * from everything else.
+ */
+
+#include "bcm6755-asus-rt-ax55-wifi.dts"
+
+/ {
+	chosen {
+		bootargs = "console=ttyAMA0,115200 earlycon=pl011,0xff812000 earlyprintk loglevel=8 bcmbca_vpci.powerup=0";
+	};
+};

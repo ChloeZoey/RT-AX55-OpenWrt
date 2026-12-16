@@ -1,0 +1,15 @@
+# c41shim.ko: GPL compatibility layer.
+# wlblob.ko:  the stock objects (*_blob.o_shipped, produced by
+#             ../blob/prepare.py from the router's own firmware) plus glue.
+obj-m += c41shim.o wlblob.o
+c41shim-y := c41_core.o c41_time.o c41_pci.o c41_net.o c41_bcm.o c41_cfg80211.o
+wlblob-y := wlblob_glue.o bcmlibs_blob.o hnd_blob.o emf_blob.o igs_blob.o wl_blob.o
+# The c41_* functions are entry points for the old objects only; they have
+# 4.1 signatures and deliberately no C prototypes.
+ccflags-y += -Wno-missing-prototypes -Wno-missing-declarations
+# cfg80211 comes from OpenWrt's backports package, not from the kernel tree
+ifneq ($(C41_BACKPORT_INC),)
+NOSTDINC_FLAGS += -I$(C41_BACKPORT_INC)/mac80211-backport/uapi -I$(C41_BACKPORT_INC)/mac80211-backport \
+	-I$(C41_BACKPORT_INC)/mac80211/uapi -I$(C41_BACKPORT_INC)/mac80211 \
+	-include backport/autoconf.h -include backport/backport.h
+endif

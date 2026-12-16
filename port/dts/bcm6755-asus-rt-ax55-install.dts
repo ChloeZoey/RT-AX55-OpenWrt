@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * ASUS RT-AX55 installer tree: the Wi-Fi tree with firmware slot 2
+ * ("image2") writable, for the RAM-booted system that writes OpenWrt into
+ * that slot.  Slot 1 (stock firmware), the bootloader, the calibration data
+ * and the stock settings stay read-only.
+ */
+
+#include "bcm6755-asus-rt-ax55-wifi.dts"
+
+&image2_part {
+	/delete-property/ read-only;
+};

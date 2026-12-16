@@ -1,0 +1,26 @@
+#!/bin/sh
+# lanled: LAN LED is lit while any LAN port has a cable link, and flickers
+# with the traffic of the first linked port. Off when no cable is linked.
+LED=/sys/class/leds/blue:lan
+[ -d "$LED" ] || exit 0
+PORTS=$(uci -q get system.lanled.ports)
+[ -n "$PORTS" ] || PORTS="lan1 lan2 lan3 lan4"
+
+cur="?"
+while :; do
+	new=""
+	for p in $PORTS; do
+		[ "$(cat /sys/class/net/$p/carrier 2>/dev/null)" = 1 ] && { new=$p; break; }
+	done
+	if [ "$new" != "$cur" ]; then
+		if [ -n "$new" ]; then
+			echo netdev > $LED/trigger
+			echo "$new" > $LED/device_name
+			echo 1 > $LED/link; echo 1 > $LED/tx; echo 1 > $LED/rx
+		else
+			echo none > $LED/trigger; echo 0 > $LED/brightness
+		fi
+		cur=$new
+	fi
+	sleep 1
+done

@@ -1,0 +1,32 @@
+#!/bin/sh
+# First installation of OpenWrt into firmware slot 2, run on the router in
+# the RAM-booted installer (inst.elf).  Slot 1, with the vendor firmware,
+# is only read.
+#
+#   first-install FILESTRUCT ROOTFS SEQTABLE
+#
+# Reads the vendor slot's sequence number V and installs slot 2 with V+1,
+# so the boot ROM prefers it.  slot-install must be in the same directory.
+# Environment: VID_OFFSET (emulator), SLOT_MTD/VENDOR_MTD (default 2 and 1).
+set -e
+[ $# -eq 3 ] || { sed -n '2,10p' "$0"; exit 1; }
+FS=$1; RT=$2; TAB=$3; HERE=$(dirname "$0")
+S=${SLOT_MTD:-2}; V=${VENDOR_MTD:-1}
+for f in "$FS" "$RT" "$TAB" "$HERE/slot-install"; do [ -s "$f" ] || { echo "missing $f"; exit 1; }; done
+[ "$(wc -c < "$TAB")" = 97000 ] || { echo "$TAB is not the slot state table"; exit 1; }
+
+ubi_of() { U=; for d in /sys/class/ubi/ubi[0-9]*; do [ -f $d/mtd_num ] && [ "$(cat $d/mtd_num)" = "$1" ] && U=${d##*/}; done; [ -n "$U" ]; }
+att=
+ubi_of $V || { ubiattach -m $V ${VID_OFFSET:+-O $VID_OFFSET} >/dev/null; att=1; ubi_of $V; }
+$MKDEVS
+SEQ=
+for v in /sys/class/ubi/${U}_*; do
+	[ "$(cat $v/name)" = METADATA ] && SEQ=$(dd if=/dev/${v##*/} bs=1 skip=58 count=3 2>/dev/null)
+done
+[ -z "$att" ] || ubidetach -m $V
+case "$SEQ" in [0-9][0-9][0-9]) ;; *) echo "could not read the vendor slot's sequence number; nothing written"; exit 1;; esac
+n=${SEQ#0}; n=${n#0}; NEW=$(( (${n:-0} + 1) % 1000 ))
+dd if="$TAB" of=/tmp/METADATA.new bs=97 skip=$NEW count=1 2>/dev/null
+echo "vendor firmware is at sequence $SEQ; installing OpenWrt as $(dd if=/tmp/METADATA.new bs=1 skip=58 count=3 2>/dev/null)"
+sh "$HERE/slot-install" $S "$FS" /tmp/METADATA.new "$RT"
+echo "FIRST-INSTALL OK"
