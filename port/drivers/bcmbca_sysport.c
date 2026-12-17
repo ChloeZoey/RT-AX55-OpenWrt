@@ -44,7 +44,18 @@
 #include <linux/of_net.h>
 #include <linux/phy.h>
 #include <linux/platform_device.h>
+#include <linux/prefetch.h>
 #include <linux/regmap.h>
+#include <net/checksum.h>
+
+/*
+ * rxcsum: the receive copy also sums the frame's payload and hands the
+ * stack the result (CHECKSUM_COMPLETE), so GRO and TCP do not read the
+ * frame a second time.  Can be changed while running:
+ * /sys/module/bcmbca_sysport/parameters/rxcsum
+ */
+static bool sp_rxcsum = true;
+module_param_named(rxcsum, sp_rxcsum, bool, 0644);
 
 /* Block offsets inside one SYSTEMPORT instance (47622_map_part.h) */
 #define SP_TOPCTRL		0x0000
@@ -370,13 +381,13 @@ static void sp_hw_stop(struct sp_priv *p)
 	sp_wr(p, SP_TOPCTRL + TOPCTRL_TX_FLUSH_CNTL, 0);
 }
 
-static void sp_tx_reclaim(struct sp_priv *p, bool all)
+/* Free the frames the hardware has sent.  Called with tx_lock held. */
+static void sp_tx_reclaim_locked(struct sp_priv *p, bool all)
 {
 	struct net_device *ndev = p->ndev;
 	unsigned int pkts = 0, bytes = 0;
 	u16 hw_cidx;
 
-	spin_lock(&p->tx_lock);
 	hw_cidx = sp_rd(p, SP_TDMA + TDMA_DESC_RING_PC_INDEX(0)) >> 16;
 	if (all)
 		hw_cidx = p->tx_pidx;
@@ -392,12 +403,20 @@ static void sp_tx_reclaim(struct sp_priv *p, bool all)
 		}
 		p->tx_cidx++;
 	}
-	spin_unlock(&p->tx_lock);
-
 	if (pkts) {
 		dev_sw_netstats_tx_add(ndev, pkts, bytes);
 		netdev_completed_queue(ndev, pkts, bytes);
 	}
+}
+
+static void sp_tx_reclaim(struct sp_priv *p, bool all)
+{
+	struct net_device *ndev = p->ndev;
+
+	spin_lock(&p->tx_lock);
+	sp_tx_reclaim_locked(p, all);
+	spin_unlock(&p->tx_lock);
+
 	if (netif_queue_stopped(ndev) &&
 	    (u16)(p->tx_pidx - p->tx_cidx) < SP_TX_INFLIGHT)
 		netif_wake_queue(ndev);
@@ -425,6 +444,10 @@ static netdev_tx_t sp_xmit(struct sk_buff *skb, struct net_device *ndev)
 	}
 
 	spin_lock_bh(&p->tx_lock);
+	/* window full: the hardware may have finished frames whose interrupt
+	 * has not been handled yet; look before giving up */
+	if ((u16)(p->tx_pidx - p->tx_cidx) >= SP_TX_INFLIGHT)
+		sp_tx_reclaim_locked(p, false);
 	if ((u16)(p->tx_pidx - p->tx_cidx) >= SP_TX_INFLIGHT) {
 		spin_unlock_bh(&p->tx_lock);
 		dma_unmap_single(p->dev, dma, skb->len, DMA_TO_DEVICE);
@@ -442,6 +465,10 @@ static netdev_tx_t sp_xmit(struct sk_buff *skb, struct net_device *ndev)
 	sp_wr(p, SP_TDMA + TDMA_WRITE_PORT_LO(0), lower_32_bits(dma));
 	sp_wr(p, SP_TDMA + TDMA_WRITE_PORT_HI(0), TXDESC_HI(skb->len));
 
+	/* same look before stopping the queue: each stop costs an interrupt
+	 * and a pass through the queueing layer to start it again */
+	if ((u16)(p->tx_pidx - p->tx_cidx) >= SP_TX_INFLIGHT)
+		sp_tx_reclaim_locked(p, false);
 	if ((u16)(p->tx_pidx - p->tx_cidx) >= SP_TX_INFLIGHT)
 		netif_stop_queue(ndev);
 	spin_unlock_bh(&p->tx_lock);
@@ -450,19 +477,27 @@ static netdev_tx_t sp_xmit(struct sk_buff *skb, struct net_device *ndev)
 	return NETDEV_TX_OK;
 }
 
+/* give the slots up to rx_cidx back to the hardware */
+#define SP_RX_RETURN_EVERY	16
+
 static int sp_rx(struct sp_priv *p, int budget)
 {
 	struct net_device *ndev = p->ndev;
+	u16 pidx = p->rx_cidx, returned = p->rx_cidx;
 	int done = 0;
 
 	while (done < budget) {
-		u16 pidx = sp_rd(p, SP_RDMA + RDMA_PINDEX(0)) & 0xffff;
 		unsigned int slot = p->rx_cidx % SP_RX_RING;
 		struct sk_buff *skb;
 		u32 len;
 
-		if (pidx == p->rx_cidx)
-			break;
+		/* the producer index is read once per batch, not per frame */
+		if (pidx == p->rx_cidx) {
+			pidx = sp_rd(p, SP_RDMA + RDMA_PINDEX(0)) & 0xffff;
+			if (pidx == p->rx_cidx)
+				break;
+		}
+		prefetch(p->rx_buf[slot]);
 
 		len = FIELD_GET(DESC_LEN, sp_rd(p, SP_RDMA + RDMA_DESC(slot) + 4));
 		if (len < ETH_ZLEN + ETH_FCS_LEN || len > SP_MAX_FRAME) {
@@ -477,17 +512,34 @@ static int sp_rx(struct sp_priv *p, int budget)
 			goto next;
 		}
 		dma_sync_single_for_cpu(p->dev, p->rx_dma[slot], len, DMA_FROM_DEVICE);
-		skb_put_data(skb, p->rx_buf[slot], len);
+		if (sp_rxcsum && len > ETH_HLEN) {
+			u8 *from = p->rx_buf[slot], *to = skb_put(skb, len);
+
+			memcpy(to, from, ETH_HLEN);
+			skb->csum = csum_partial_copy_nocheck(from + ETH_HLEN, to + ETH_HLEN,
+							      len - ETH_HLEN);
+			skb->ip_summed = CHECKSUM_COMPLETE;
+		} else {
+			skb_put_data(skb, p->rx_buf[slot], len);
+		}
 		dma_sync_single_for_device(p->dev, p->rx_dma[slot], len, DMA_FROM_DEVICE);
 		skb->protocol = eth_type_trans(skb, ndev);
 		dev_sw_netstats_rx_add(ndev, len);
 		napi_gro_receive(&p->napi, skb);
 next:
-		/* hand the slot back; the buffer address stays in the descriptor */
+		/* hand the slot back; the buffer address stays in the descriptor.
+		 * The frame is out of the buffer by now, so returning slots in
+		 * groups is safe, and the ring (SP_RX_RING) is much larger than
+		 * a group. */
 		p->rx_cidx++;
-		sp_wr(p, SP_RDMA + RDMA_CINDEX(0), p->rx_cidx);
 		done++;
+		if ((u16)(p->rx_cidx - returned) >= SP_RX_RETURN_EVERY) {
+			sp_wr(p, SP_RDMA + RDMA_CINDEX(0), p->rx_cidx);
+			returned = p->rx_cidx;
+		}
 	}
+	if (returned != p->rx_cidx)
+		sp_wr(p, SP_RDMA + RDMA_CINDEX(0), p->rx_cidx);
 	return done;
 }
 

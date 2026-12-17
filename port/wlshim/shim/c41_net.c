@@ -19,7 +19,31 @@
 #include <linux/rtnetlink.h>
 #include <linux/skbuff.h>
 #include <net/cfg80211.h>
+#include <net/checksum.h>
 #include "c41.h"
+
+/*
+ * Speed switches.  Frames are copied at the boundary in both directions;
+ * these make the copy do more of the work the network stack would
+ * otherwise do in a second pass over the data.
+ *
+ * rxgro:  received frames go through a NAPI context of the interface
+ *         (run in its own thread) instead of netif_rx(), so that GRO can
+ *         merge the segments of a TCP stream before the stack sees them.
+ * rxcsum: the receive copy also sums the payload and hands the stack the
+ *         result (CHECKSUM_COMPLETE), so neither GRO nor TCP has to read
+ *         the frame again.
+ * txsg:   the interface takes scattered frames with an unfinished
+ *         checksum; the transmit copy gathers them and fills the checksum
+ *         in.  Read when an interface is created.
+ */
+static bool c41_rxgro = true;
+module_param_named(rxgro, c41_rxgro, bool, 0644);
+static bool c41_rxcsum = true;
+module_param_named(rxcsum, c41_rxcsum, bool, 0644);
+static bool c41_txsg = true;
+module_param_named(txsg, c41_txsg, bool, 0444);
+#define C41_RXQ_MAX	1024	/* frames waiting for the receive thread */
 
 /* ------------------------------------------------------------ old skb */
 
@@ -302,6 +326,10 @@ struct c41_ndev {			/* netdev_priv() of the real device */
 	u8 addr[MAX_ADDR_LEN];
 	bool in_destructor;
 	bool registered;
+	/* receive through NAPI (rxgro) */
+	struct napi_struct napi;
+	struct sk_buff_head rxq;
+	bool napi_added, napi_on;
 };
 
 static const struct net_device_ops c41_netdev_ops;
@@ -350,8 +378,11 @@ __be16 c41_eth_type_trans(u8 *s, u8 *odev)
 }
 C41_EXPORT(eth_type_trans);
 
-/* Copy an old packet into a new one for @dev.  Old packet is not freed. */
-struct sk_buff *c41_oskb_to_skb(void *oskb, struct net_device *dev, bool with_mac)
+/* Copy an old packet into a new one for @dev.  Old packet is not freed.
+ * @csum: an Ethernet frame for the stack; sum what follows the header
+ * while copying. */
+static struct sk_buff *c41_oskb_to_skb_csum(void *oskb, struct net_device *dev, bool with_mac,
+					    bool csum)
 {
 	u8 *s = oskb;
 	u8 *start = SKB(s, u8 *, data);
@@ -371,9 +402,23 @@ struct sk_buff *c41_oskb_to_skb(void *oskb, struct net_device *dev, bool with_ma
 	skb = netdev_alloc_skb_ip_align(dev, len);
 	if (!skb)
 		return NULL;
-	skb_put_data(skb, start, len);
+	if (csum && len > ETH_HLEN) {
+		u8 *to = skb_put(skb, len);
+
+		memcpy(to, start, ETH_HLEN);
+		skb->csum = csum_partial_copy_nocheck(start + ETH_HLEN, to + ETH_HLEN,
+						      len - ETH_HLEN);
+		skb->ip_summed = CHECKSUM_COMPLETE;
+	} else {
+		skb_put_data(skb, start, len);
+	}
 	skb->priority = SKB(s, u32, priority);
 	return skb;
+}
+
+struct sk_buff *c41_oskb_to_skb(void *oskb, struct net_device *dev, bool with_mac)
+{
+	return c41_oskb_to_skb_csum(oskb, dev, with_mac, false);
 }
 
 void *c41_oskb_from_skb(struct sk_buff *skb, void *odev, unsigned int headroom)
@@ -382,7 +427,10 @@ void *c41_oskb_from_skb(struct sk_buff *skb, void *odev, unsigned int headroom)
 
 	if (!s)
 		return NULL;
-	if (skb_copy_bits(skb, 0, SKB(s, u8 *, data), skb->len)) {
+	if (skb->ip_summed == CHECKSUM_PARTIAL) {
+		/* gathers the pieces and fills in the checksum (txsg) */
+		skb_copy_and_csum_dev(skb, SKB(s, u8 *, data));
+	} else if (skb_copy_bits(skb, 0, SKB(s, u8 *, data), skb->len)) {
 		c41_oskb_free(s);
 		return NULL;
 	}
@@ -398,13 +446,48 @@ void *c41_oskb_from_skb(struct sk_buff *skb, void *odev, unsigned int headroom)
 	return s;
 }
 
+static int c41_napi_poll(struct napi_struct *napi, int budget)
+{
+	struct c41_ndev *p = container_of(napi, struct c41_ndev, napi);
+	struct sk_buff *skb;
+	int done = 0;
+
+	while (done < budget && (skb = skb_dequeue(&p->rxq))) {
+		napi_gro_receive(napi, skb);
+		done++;
+	}
+	/* a frame queued after the last dequeue has scheduled us again
+	 * (NAPI notes a schedule that arrives while the poll runs) */
+	if (done < budget)
+		napi_complete_done(napi, done);
+	return done;
+}
+
+static void c41_napi_start(struct c41_ndev *p)
+{
+	if (!p->napi_added || p->napi_on)
+		return;
+	napi_enable(&p->napi);
+	WRITE_ONCE(p->napi_on, true);
+}
+
+static void c41_napi_stop(struct c41_ndev *p)
+{
+	if (!p->napi_on)
+		return;
+	WRITE_ONCE(p->napi_on, false);
+	napi_disable(&p->napi);
+	skb_queue_purge(&p->rxq);
+}
+
 static int c41_rx(u8 *s)
 {
 	struct net_device *dev = c41_real_dev(SKB(s, void *, dev));
 	struct sk_buff *skb = NULL;
+	struct c41_ndev *p;
 
 	if (dev)
-		skb = c41_oskb_to_skb(s, dev, true);
+		skb = c41_oskb_to_skb_csum(s, dev, true, c41_rxcsum);
 	c41_oskb_free(s);
 	if (!skb) {
 		if (dev)
@@ -412,13 +495,27 @@ static int c41_rx(u8 *s)
 		return NET_RX_DROP;
 	}
 	skb->protocol = eth_type_trans(skb, dev);
-	{
-		struct c41_ndev *p = netdev_priv(dev);
-
-		atomic64_inc(&p->rx_packets);
-		atomic64_add(skb->len + ETH_HLEN, &p->rx_bytes);
+	p = netdev_priv(dev);
+	atomic64_inc(&p->rx_packets);
+	atomic64_add(skb->len + ETH_HLEN, &p->rx_bytes);
+	if (!c41_rxgro || !READ_ONCE(p->napi_on))
+		return netif_rx(skb);
+	if (skb_queue_len_lockless(&p->rxq) >= C41_RXQ_MAX) {
+		DEV_STATS_INC(dev, rx_dropped);
+		kfree_skb(skb);
+		return NET_RX_DROP;
 	}
-	return netif_rx(skb);
+	skb_queue_tail(&p->rxq, skb);
+	if (in_task() && !irqs_disabled()) {
+		/* the driver's own thread: a softirq raised here must not
+		 * be left pending */
+		local_bh_disable();
+		napi_schedule(&p->napi);
+		local_bh_enable();
+	} else {
+		napi_schedule(&p->napi);
+	}
+	return NET_RX_SUCCESS;
 }
 
 int c41_netif_rx(u8 *s)
@@ -470,6 +567,7 @@ static int c41_ndo_open(struct net_device *dev)
 		clear_bit(0, &NDEV(p->odev, unsigned long, state));
 		NDEV(p->odev, u32, flags) &= ~IFF_UP;
 	} else {
+		c41_napi_start(p);
 		c41_cfg_netdev_sync(dev);
 	}
 	return r;
@@ -486,6 +584,7 @@ static int c41_ndo_stop(struct net_device *dev)
 	if (fn)
 		r = fn(p->odev);
 	NDEV(p->odev, u32, flags) &= ~IFF_UP;
+	c41_napi_stop(p);
 	return r;
 }
 
@@ -678,6 +777,11 @@ void *c41_alloc_netdev_mqs(int sizeof_priv, const char *name, unsigned char name
 		return NULL;
 	p = netdev_priv(dev);
 	p->txqs = txqs;
+	skb_queue_head_init(&p->rxq);
+	if (c41_txsg) {
+		dev->hw_features |= NETIF_F_SG | NETIF_F_HW_CSUM;
+		dev->features |= NETIF_F_SG | NETIF_F_HW_CSUM;
+	}
 	p->odev = kzalloc(ALIGN(OSZ(net_device), 32) + sizeof_priv, GFP_KERNEL);
 	p->otxq = kcalloc(txqs, OSZ(netdev_queue), GFP_KERNEL);
 	p->refcnt = alloc_percpu(int);
@@ -717,6 +821,7 @@ C41_EXPORT(alloc_etherdev_mqs);
 
 static void c41_free_odev(struct c41_ndev *p)
 {
+	skb_queue_purge(&p->rxq);
 	kfree(p->odev);
 	kfree(p->otxq);
 	free_percpu(p->refcnt);
@@ -781,6 +886,13 @@ static int c41_register(u8 *odev, bool locked)
 	r = c41_cfg_netdev_attach(dev, odev);
 	if (r)
 		return r;
+	if (!p->napi_added) {
+		/* its own thread: the driver delivers from process context,
+		 * and a thread can run on another processor core */
+		netif_napi_add(dev, &p->napi, c41_napi_poll);
+		netif_threaded_enable(dev);
+		p->napi_added = true;
+	}
 
 	/* __LINK_STATE_PRESENT: the driver drops received frames for a
 	 * device without it (netif_device_present() in wl_sendup) */
