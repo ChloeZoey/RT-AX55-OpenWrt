@@ -152,8 +152,9 @@ in if a setting ever locks you out.
 `install-ssh.sh` installs over the network from the running stock
 firmware, replacing steps 4 and 5: no adapter, no opening the case.
 
-**It has worked once, on one router** (2026-12-16), after three faults
-that only showed on real hardware were fixed. That router's spare slot had
+**It has worked on one router** (2026-12-16; the last of three runs went
+from start to "Finished" without a stop), after four faults that only
+showed on real hardware were fixed. That router's spare slot had
 held OpenWrt before; a spare slot that still holds an older ASUS firmware
 has only been tried in a simulation. If OpenWrt then failed to start, the
 ways back would be ASUS's rescue mode (see "If something goes wrong";

@@ -23,7 +23,7 @@ it and cannot support it. Use this repository's issue tracker instead.
 > - The well-tried way to install needs a **serial adapter wired to the
 >   router's circuit board**, and you have to **solder a pin header** onto
 >   the board for it. A network-only installer (`install-ssh.sh`) has
->   worked **once, on one router**; if it goes wrong, the serial adapter is
+>   worked **on one router only**; if it goes wrong, the serial adapter is
 >   the only proven way back.
 > - You have to **build the firmware yourself** on a Linux PC. No ready-made
 >   image can be offered, because the Wi-Fi driver belongs to Broadcom and
@@ -100,7 +100,7 @@ Everything is in **[INSTALL.md](INSTALL.md)**. In short:
 | Path | Content |
 |---|---|
 | `build.sh`, `install.sh` | one-command build and guided installation |
-| `install-ssh.sh` | installation over the stock firmware's SSH (worked once on hardware) |
+| `install-ssh.sh` | installation over the stock firmware's SSH (worked on one router) |
 | `port/openwrt/` | the OpenWrt target (`bcmbca`), kernel patches, board files |
 | `port/dts/` | device trees |
 | `port/drivers/` | Ethernet and Wi-Fi host drivers written for this port |

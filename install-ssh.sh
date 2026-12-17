@@ -2,7 +2,7 @@
 # Install OpenWrt on an ASUS RT-AX55 over the network, from its running
 # stock firmware.  No serial adapter, no opening the case.
 #
-# *** EXPERIMENTAL. ***  It has worked once, on one router (2026-12-16),
+# *** EXPERIMENTAL. ***  It has worked on one router only (2026-12-16),
 # whose spare slot had held OpenWrt before.  Other cases have only run in
 # simulations (tools/test/stock-install-fake.sh, install-ssh-sim.sh).  If
 # OpenWrt does not start afterwards, a serial adapter is the only proven

@@ -21,7 +21,7 @@ kernel 6.18.67:
   `VERSION` once a day and say so in the web interface (off by default).
 - Experimental and off: 5 GHz radar channels (`dfsoffload`).
 - `install-ssh.sh` (installation from the stock firmware over SSH, no
-  serial adapter) has worked once on hardware, as has switching to the
+  serial adapter) has worked on one router, start to finish, as has switching to the
   stock firmware with `rtax55-boot-stock` and its button in the web
   interface.
 - Not yet run on hardware: `install.sh` end to end, `rtax55-boot-stock

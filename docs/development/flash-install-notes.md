@@ -569,3 +569,14 @@ ASUS image (only simulated), the refusals, rescue mode.
 Restoring a settings backup made before the WAN device was renamed brings
 `network.wan.device='eth0'` back; the rename script only runs on the first
 start after an upgrade. Set `wan`/`wan6` to device `wan` by hand.
+
+Second and third run (same day). Second: the first probe for OpenWrt
+reached the stock firmware while it was shutting down; it asked for a
+"root" password, its host key was remembered, OpenWrt's key was then
+refused and the wait timed out (fault 4; fault 3's fix had covered only
+the later wait). Fix: probes with `BatchMode=yes`, no known-hosts file,
+and a short pause before the first probe. Added a check of the PC's route
+to the router and `./install-ssh.sh finish`; `finish` then completed that
+installation on hardware. Third run: start to "Finished" with no stop and
+no extra password prompt, PC on a second (USB) Ethernet adapter;
+afterwards OpenWrt at 009, stock at 008, `rootfs_data` mounted.
