@@ -1,0 +1,26 @@
+#!/bin/sh /etc/rc.common
+# The WAN jack's network device was "eth0" in early builds of this port and
+# is "wan" now.  Settings from then (kept across an upgrade, or restored
+# from an old backup) still say eth0 and would leave the router without
+# internet.  Checked at every start, before the network comes up.
+
+START=18
+
+boot() {
+	[ "$(board_name)" = "asus,rt-ax55" ] || return 0
+	[ -d /sys/class/net/wan ] && [ ! -d /sys/class/net/eth0 ] || return 0
+	local changed=
+	fix_option() {
+		[ "$(uci -q get network.$1.$2)" = eth0 ] || return 0
+		uci set network.$1.$2=wan; changed=1
+	}
+	fix_section() {
+		fix_option "$1" device
+		fix_option "$1" name
+		fix_option "$1" ifname
+	}
+	config_load network
+	config_foreach fix_section interface
+	config_foreach fix_section device
+	[ -z "$changed" ] || { uci commit network; logger -t wanname "network settings moved from eth0 to wan"; }
+}

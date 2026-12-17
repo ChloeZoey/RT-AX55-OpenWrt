@@ -383,7 +383,7 @@ Logs: `logs/uart-2026-12-15-fs1..3.log`. Marker script: `out/tftp/fsmark.sh`.
 - PC cable moved to LAN 1. `sudo tools/tftp-lab.sh lan` from the PC: ping,
   web page (HTTP 200) and SSH login to 192.168.50.1 all OK at defaults.
 - `out/tftp/cfg1.sh`: hostname `RT-AX55`, root password and Wi-Fi key = the
-  throwaway test passphrase, both radios AP on `lan`, SSID `RT-AX55-OpenWrt`,
+  throwaway test passphrase, both radios AP on `lan`, one test SSID,
   WPA2/WPA3 mixed, country US, channels 6 and 36. Survived a reboot
   (`cfgchk.sh`). hostapd moved the 5 GHz primary to 40 because of an
   overlapping neighbour; same 80 MHz block.
@@ -566,9 +566,10 @@ Result on the router: OpenWrt at 009, stock at 008, `rootfs_data` 96 LEBs
 mounted, web and SSH up. Not covered: a spare slot that still holds an
 ASUS image (only simulated), the refusals, rescue mode.
 
-Restoring a settings backup made before the WAN device was renamed brings
-`network.wan.device='eth0'` back; the rename script only runs on the first
-start after an upgrade. Set `wan`/`wan6` to device `wan` by hand.
+Restoring a settings backup made before the WAN device was renamed brought
+`network.wan.device='eth0'` back, because the rename ran only on the first
+start after an upgrade. It is now `/etc/init.d/wanname`, run at every start
+before the network (not yet seen working on hardware).
 
 Second and third run (same day). Second: the first probe for OpenWrt
 reached the stock firmware while it was shutting down; it asked for a

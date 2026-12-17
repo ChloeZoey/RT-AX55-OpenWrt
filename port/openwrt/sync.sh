@@ -12,6 +12,8 @@ T="$OWRT/target/linux/bcmbca"
 
 mkdir -p "$T/files/arch/arm/boot/dts/broadcom" "$T/files/drivers/net/ethernet/broadcom" "$T/files/drivers/pci/controller"
 cp -r "$HERE/target/linux/bcmbca/." "$T/"
+# files this port no longer has
+rm -f "$T/base-files/etc/uci-defaults/61-rtax55-wan-name"
 cp "$PORT"/dts/bcm6755-asus-rt-ax55*.dts "$T/files/arch/arm/boot/dts/broadcom/"
 cp "$PORT/drivers/bcmbca_sysport.c" "$T/files/drivers/net/ethernet/broadcom/"
 cp "$PORT/drivers/bcmbca_vpci.c" "$T/files/drivers/pci/controller/"

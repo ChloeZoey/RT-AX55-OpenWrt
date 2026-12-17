@@ -21,8 +21,12 @@ kernel 6.18.67:
   `VERSION` once a day and say so in the web interface (off by default).
 - Experimental and off: 5 GHz radar channels (`dfsoffload`).
 - `install-ssh.sh` (installation from the stock firmware over SSH, no
-  serial adapter) has worked on one router, start to finish, as has switching to the
-  stock firmware with `rtax55-boot-stock` and its button in the web
-  interface.
+  serial adapter) has worked on one router, start to finish, as has
+  switching to the stock firmware with `rtax55-boot-stock` and its button
+  in the web interface.
+- Settings from before the WAN device was renamed (an old backup) are
+  corrected at every start, not only after an upgrade.
+- The transmit power shown is the radio's real target on the current
+  channel, no longer the 31 dBm ceiling (not yet checked on hardware).
 - Not yet run on hardware: `install.sh` end to end, `rtax55-boot-stock
   --openwrt`, ASUS's rescue mode as a way back.

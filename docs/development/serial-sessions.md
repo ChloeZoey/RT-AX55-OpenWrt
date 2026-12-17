@@ -356,6 +356,9 @@ off by default. `iw ... info` shows `txpower 31.00 dBm` on both radios on
 any channel: that is the driver's user ceiling (`wl txpwr1`: 127 qdBm,
 override off), not the output; `wl txpwr_target_max` gives the real target
 (22 dBm on channel 100, 24.5 dBm on 2.4 GHz channel 6, country US).
+Since then the shim reads `txpwr_target_max` itself and reports the smaller
+of the two (switch: `realtxpwr`); built and run in the emulator, where the
+driver has no radio to answer, so not yet seen on hardware.
 
 Buttons (2026-12-16): a short press of reset reboots the router (OpenWrt's
 `/etc/rc.button/reset`). The WPS button (GPIO 4) reaches procd: with a
@@ -366,7 +369,8 @@ wpad-basic has no WPS.
 Network device names (2026-12-16): the WAN jack's device is now `wan`
 (was `eth0`); the switch conduit keeps `eth1`. `bcmbca_sysport.c` takes
 the name from a `label` property in the device tree. Settings kept across
-an upgrade are moved over by `/etc/uci-defaults/61-rtax55-wan-name`.
+an upgrade are moved over (first by a uci-defaults script, since replaced by
+`/etc/init.d/wanname`, which also covers restored backups).
 Confirmed on the router the same day: after `sysupgrade` the devices are
 `wan` and `eth1`, `network.wan`/`wan6` point at `wan`, internet works, and
 LuCI's port status and the RT-AX55 page and overview box display correctly.

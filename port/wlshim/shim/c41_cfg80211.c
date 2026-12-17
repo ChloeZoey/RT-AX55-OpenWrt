@@ -1754,12 +1754,42 @@ static int c41_op_set_tx_power(struct wiphy *w, struct wireless_dev *wdev, int r
 	return c41_apply_tx_power(cw);
 }
 
+/*
+ * What the driver reports as transmit power is the setting it was given:
+ * with no limit set that is its ceiling of 31 dBm, far more than the radio
+ * sends.  The power it really aims for on the current channel, after the
+ * regulatory and board limits, is in "txpwr_target_max": per antenna chain,
+ * in quarter dBm.  Layout (little endian, packed): s32 version (0),
+ * u16 chanspec, s8 txpwr[4], u8 rf_cores.  Report the smaller of the two.
+ */
+static bool c41_realtxpwr = true;
+module_param_named(realtxpwr, c41_realtxpwr, bool, 0644);
+
+static int c41_txpwr_target_dbm(struct wireless_dev *wdev)
+{
+	u8 buf[64] = {};
+	int i, n, q = 0;
+
+	if (!c41_realtxpwr || !c41_iovar_getbuf || !wdev || !wdev->netdev)
+		return -ENODATA;
+	if (c41_iovar_getbuf(c41_odev_of(wdev->netdev), "txpwr_target_max", NULL, 0, buf, sizeof(buf), NULL))
+		return -ENODATA;
+	n = buf[10];
+	if (get_unaligned_le32(buf) != 0 || n < 1 || n > 4)
+		return -ENODATA;
+	for (i = 0; i < n; i++)
+		q = max(q, (int)(s8)buf[6 + i]);
+	if (q <= 0)
+		return -ENODATA;
+	return q / 4;
+}
+
 static int c41_op_get_tx_power(struct wiphy *w, struct wireless_dev *wdev, int radio_idx,
 			       unsigned int link_id, int *dbm)
 {
 	struct c41_wiphy *cw = cw_of(w);
 	int (*fn)(void *, void *, int *) = OOP(cw, get_tx_power);
-	int r;
+	int r, t;
 
 	if (!fn)
 		return -EOPNOTSUPP;
@@ -1767,6 +1797,11 @@ static int c41_op_get_tx_power(struct wiphy *w, struct wireless_dev *wdev, int r
 		OP_ENTER(cw);
 		r = fn(cw->old, owdev_of(wdev), dbm);
 		OP_LEAVE(cw);
+	}
+	if (!r && c41_radio_running(cw)) {
+		t = c41_txpwr_target_dbm(wdev);
+		if (t > 0 && t < *dbm)
+			*dbm = t;
 	}
 	return r;
 }
