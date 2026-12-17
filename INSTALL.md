@@ -147,16 +147,18 @@ You can unplug the serial adapter and close the case. Consider leaving the
 three wires attached and tucked inside: the serial console is the way back
 in if a setting ever locks you out.
 
-## Without a serial adapter (experimental, not yet tested)
+## Without a serial adapter (experimental)
 
 `install-ssh.sh` installs over the network from the running stock
 firmware, replacing steps 4 and 5: no adapter, no opening the case.
 
-**Nobody has run it on a router yet.** It has only passed a simulation.
-If OpenWrt then failed to start, the ways back would be ASUS's rescue
-mode (see "If something goes wrong"; untried with this port) or the
-serial console, so for now it is for people who have an adapter in the
-drawer and are willing to report how it went.
+**It has worked once, on one router** (2026-12-16), after three faults
+that only showed on real hardware were fixed. That router's spare slot had
+held OpenWrt before; a spare slot that still holds an older ASUS firmware
+has only been tried in a simulation. If OpenWrt then failed to start, the
+ways back would be ASUS's rescue mode (see "If something goes wrong";
+untried with this port) or the serial console. So it is still best for
+people who have an adapter in the drawer, and reports are welcome.
 
 1. Do steps 1 to 3 (SSH stays enabled in the ASUS web interface).
 2. Connect the PC to a yellow LAN port. Unplug the blue WAN port.

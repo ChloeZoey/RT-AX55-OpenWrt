@@ -537,3 +537,35 @@ moves stock to the first slot, and what the recovery is without serial
   committing image"). OpenWrt's slot carries the same boot loader, so
   rescue mode should remain reachable after an installation. Which slot a
   rescue upload writes is unknown; never tried.
+
+## SSH installation: first run on hardware (2026-12-16)
+
+Start: OpenWrt 0.1.0 running; "Start stock firmware next" in LuCI
+(`rtax55-boot-stock`) set OpenWrt's slot from 009 to 007; reboot; stock
+386_53370 started and reformatted misc2. Then `install-ssh.sh` from the PC
+(inside the lab namespace). Three faults, each fixed and committed:
+
+1. `sh script` ran Broadcom's memory tool. Over SSH (no login shell) the
+   stock PATH is `/usr/sbin:/usr/bin:/sbin:/bin`, and `/usr/sbin/sh` is a
+   link to `memaccess` ("set halfword"). It rejected the path as an
+   address; nothing was written. Fix: `/bin/sh` everywhere on stock. The
+   fake stock environment now uses that PATH.
+2. `ubirsvol: error 30 (Read-only file system)` at the first write. UBI
+   attached through `rootfs_update` (mtd1) is read-only on the stock
+   kernel; the vendor flasher uses the twin partition `image_update`
+   (mtd5), same flash area. Fix: checks read through mtd1, the install
+   detaches it and attaches mtd5. With that: all four volumes written and
+   verified, sequence 009, `STOCK-INSTALL OK`, OpenWrt booted.
+3. After `rtax55-mkdata 4` and the reboot the installer reported that
+   OpenWrt did not come back. It had: with the new overlay it made new SSH
+   host keys, and the installer's ssh refused them (dropbear logged "Exit
+   before auth" every five seconds). Fix: drop the throwaway known-hosts
+   file before the last wait. This last fix has not been rerun on hardware.
+
+Result on the router: OpenWrt at 009, stock at 008, `rootfs_data` 96 LEBs
+mounted, web and SSH up. Not covered: a spare slot that still holds an
+ASUS image (only simulated), the refusals, rescue mode.
+
+Restoring a settings backup made before the WAN device was renamed brings
+`network.wan.device='eth0'` back; the rename script only runs on the first
+start after an upgrade. Set `wan`/`wan6` to device `wan` by hand.

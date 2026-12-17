@@ -20,9 +20,11 @@ it and cannot support it. Use this repository's issue tracker instead.
 >   Most of the code, scripts and documentation were written by the model
 >   and have had little human review. Expect mistakes, and read what a
 >   script does before you let it write to your router.
-> - Installing needs a **serial adapter wired to the router's circuit
->   board**, and you have to **solder a pin header** onto the board for it. A network-only installer (`install-ssh.sh`) exists but has
->   not been tested on a router yet.
+> - The well-tried way to install needs a **serial adapter wired to the
+>   router's circuit board**, and you have to **solder a pin header** onto
+>   the board for it. A network-only installer (`install-ssh.sh`) has
+>   worked **once, on one router**; if it goes wrong, the serial adapter is
+>   the only proven way back.
 > - You have to **build the firmware yourself** on a Linux PC. No ready-made
 >   image can be offered, because the Wi-Fi driver belongs to Broadcom and
 >   may not be redistributed. The build takes it from ASUS's own firmware
@@ -98,7 +100,7 @@ Everything is in **[INSTALL.md](INSTALL.md)**. In short:
 | Path | Content |
 |---|---|
 | `build.sh`, `install.sh` | one-command build and guided installation |
-| `install-ssh.sh` | experimental installation over the stock firmware's SSH |
+| `install-ssh.sh` | installation over the stock firmware's SSH (worked once on hardware) |
 | `port/openwrt/` | the OpenWrt target (`bcmbca`), kernel patches, board files |
 | `port/dts/` | device trees |
 | `port/drivers/` | Ethernet and Wi-Fi host drivers written for this port |
