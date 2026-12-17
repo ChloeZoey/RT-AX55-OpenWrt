@@ -92,6 +92,9 @@ ask "Format it?"
 $O 'rtax55-mkdata 4' 2>&1 | tee -a "$LOG" | sed 's/^/   /'
 grep -q "rootfs_data lebs=" "$LOG" || die "the settings partition was not set up; OpenWrt works but forgets settings at restart. Log in and run 'rtax55-mkdata 4'."
 $O '(sleep 2; reboot) >/dev/null 2>&1 &'
+# OpenWrt makes new SSH keys on its first start with the settings partition;
+# forget the ones it used a minute ago or ssh refuses to connect
+rm -f "$W/kh2"
 wait_openwrt || die "OpenWrt did not come back after the restart; give it a few minutes and open http://$OWRT_IP"
 
 say "Finished"
