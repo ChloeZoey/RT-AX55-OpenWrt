@@ -73,7 +73,7 @@ wait_openwrt() {
 	local i
 	for i in $(seq 1 60); do
 		sleep ${WAIT_STEP:-5}
-		$OQ 'grep -q OpenWrt /etc/openwrt_release' 2>/dev/null && return 0
+		$OQ 'grep -q OpenWrt /etc/openwrt_release' 2>/dev/null && { echo; return 0; }
 		printf '.'
 	done
 	echo
@@ -157,6 +157,6 @@ echo "Waiting for OpenWrt (up to five minutes; the PC gets a new address from it
 # give the stock firmware time to go down before the first try
 sleep ${WAIT_STEP:-5}; sleep ${WAIT_STEP:-5}
 wait_openwrt || die "OpenWrt did not answer at $OWRT_IP. $(net_hint) If the router shows only the power light after several minutes, switch it off and on; if the stock firmware does not come back by itself, the serial console (INSTALL.md) is the way in. If OpenWrt does answer later, run './install-ssh.sh finish'."
-echo; echo "OpenWrt is running."
+echo "OpenWrt is running."
 
 finish "$OQ"
