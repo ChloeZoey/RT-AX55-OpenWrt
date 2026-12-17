@@ -27,6 +27,6 @@ kernel 6.18.67:
 - Settings from before the WAN device was renamed (an old backup) are
   corrected at every start, not only after an upgrade.
 - The transmit power shown is the radio's real target on the current
-  channel, no longer the 31 dBm ceiling (not yet checked on hardware).
+  channel, no longer the 31 dBm ceiling.
 - Not yet run on hardware: `install.sh` end to end, `rtax55-boot-stock
   --openwrt`, ASUS's rescue mode as a way back.

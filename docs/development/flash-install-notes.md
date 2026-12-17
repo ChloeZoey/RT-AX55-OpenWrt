@@ -569,7 +569,9 @@ ASUS image (only simulated), the refusals, rescue mode.
 Restoring a settings backup made before the WAN device was renamed brought
 `network.wan.device='eth0'` back, because the rename ran only on the first
 start after an upgrade. It is now `/etc/init.d/wanname`, run at every start
-before the network (not yet seen working on hardware).
+before the network. Seen on hardware: it runs at start (S18) and changes
+nothing when the settings are already right; the correction itself was run
+against a copy of old settings, not through a real restore.
 
 Second and third run (same day). Second: the first probe for OpenWrt
 reached the stock firmware while it was shutting down; it asked for a

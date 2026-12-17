@@ -357,8 +357,9 @@ any channel: that is the driver's user ceiling (`wl txpwr1`: 127 qdBm,
 override off), not the output; `wl txpwr_target_max` gives the real target
 (22 dBm on channel 100, 24.5 dBm on 2.4 GHz channel 6, country US).
 Since then the shim reads `txpwr_target_max` itself and reports the smaller
-of the two (switch: `realtxpwr`); built and run in the emulator, where the
-driver has no radio to answer, so not yet seen on hardware.
+of the two (switch: `realtxpwr`). On hardware (build 68a53263): `iw` shows
+24 dBm on channel 6 and 22 dBm on channel 36 where `wl txpwr_target_max`
+prints 24.50 and 22.50 per chain; the figure is rounded down to whole dBm.
 
 Buttons (2026-12-16): a short press of reset reboots the router (OpenWrt's
 `/etc/rc.button/reset`). The WPS button (GPIO 4) reaches procd: with a
