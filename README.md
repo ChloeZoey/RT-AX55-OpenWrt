@@ -68,7 +68,8 @@ privacy, see [docs/comparison.md](docs/comparison.md).
   of the Wi-Fi driver. Other versions may or may not work.
 - Only hardware version **1.0 (HwId B)** has been tested.
 - WPS does not work: the WPS button is seen by OpenWrt, but the image's
-  access point program (wpad-basic) is built without WPS. AiMesh and other ASUS features do not exist in OpenWrt.
+  access point program (wpad-basic) is built without WPS. AiMesh and other
+  ASUS features do not exist in OpenWrt.
 - The guided installer `install.sh` was assembled from commands that were
   each run by hand during development; the script as a whole has not yet
   been run on a router.
@@ -94,6 +95,9 @@ Everything is in **[INSTALL.md](INSTALL.md)**. In short:
     ./build.sh
     sudo tools/tftp-lab.sh up
     ./install.sh
+
+or, without a serial adapter (experimental), `./install-ssh.sh` in place of
+the last two lines.
 
 ## Repository layout
 

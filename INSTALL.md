@@ -4,8 +4,12 @@ Plan for an afternoon. Most of the time is the PC compiling by itself.
 
 **Difficulty:** you need to open the router, solder a pin header onto its
 circuit board, connect three wires to it, and type commands in a Linux
-terminal. If that is new to
-you, read the whole page once before starting.
+terminal. If that is new to you, read the whole page once before starting.
+
+There is also a way without opening the router, over the network. It is
+newer and has worked on one router only: see
+[Without a serial adapter](#without-a-serial-adapter-experimental). For it
+you need neither the serial adapter nor the soldering iron below.
 
 **Safety net:** until step 5 writes to the router, switching it off and on
 brings the stock firmware back. After that, the stock firmware is still
@@ -161,7 +165,8 @@ ways back would be ASUS's rescue mode (see "If something goes wrong";
 untried with this port) or the serial console. So it is still best for
 people who have an adapter in the drawer, and reports are welcome.
 
-1. Do steps 1 to 3 (SSH stays enabled in the ASUS web interface).
+1. Do steps 1 to 3 (SSH stays enabled in the ASUS web interface; the TFTP
+   server of step 3 is not needed).
 2. Connect the PC to a yellow LAN port with a cable. Unplug the blue WAN
    port.
    - **PC with one network port:** it is offline while it is plugged into
@@ -295,12 +300,13 @@ the PC on a LAN port:
 
 Settings are kept. No serial cable is needed. If power fails during the
 upgrade, the router starts the stock firmware instead of a half-written
-OpenWrt; install again from step 5.
+OpenWrt; install again from step 5, or with `./install-ssh.sh`.
 
 ## Recovering from a bad setting
 
-- **Factory reset:** hold the reset button for 10 seconds while the router
-  is running. It erases OpenWrt's settings and restarts.
+- **Factory reset:** hold the reset button for more than five seconds
+  while the router is running. It erases OpenWrt's settings and restarts.
+  (A short press only restarts the router.)
 - **Failsafe mode:** with the serial console attached, press `f` and Enter
   when the boot messages say so. You get a shell where `firstboot` resets
   the settings. The router also answers on LAN port 1 at 192.168.1.1 in
@@ -308,22 +314,29 @@ OpenWrt; install again from step 5.
 
 ## Going back to stock
 
-The stock firmware is still in firmware slot 1. Log in to OpenWrt (SSH or
-the serial console) and run:
+The stock firmware is still in firmware slot 1. In the web interface,
+press *Start stock firmware next* on **System → RT-AX55** and restart the
+router. Or log in to OpenWrt (SSH or the serial console) and run:
 
     rtax55-boot-stock
     reboot
 
-The first command tells the router to start the stock firmware next time;
-it changes one number in OpenWrt's own slot and does not touch the stock
-slot. To change your mind before restarting: `rtax55-boot-stock --openwrt`.
+Either one tells the router to start the stock firmware next time; it
+changes one number in OpenWrt's own slot and does not touch the stock
+slot. To change your mind before restarting: *Start OpenWrt next*, or
+`rtax55-boot-stock --openwrt` (this way back has not been tried on a
+router yet).
 
 Know before you do this:
 
 - **The stock firmware erases OpenWrt's settings** the first time it
   starts. Take a settings backup first.
-- **Coming back to OpenWrt** means running `./install.sh` again with the
-  serial cable.
+- **Coming back to OpenWrt** means installing again: `./install-ssh.sh`
+  over the network (this is how it was tested), or `./install.sh` with the
+  serial cable. Then restore your settings backup under **System > Backup /
+  Flash Firmware**.
+- The stock firmware starts with the settings it had before, and its own
+  firmware update would write into the slot OpenWrt was in.
 
 ## If something goes wrong
 
