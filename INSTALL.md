@@ -161,7 +161,18 @@ untried with this port) or the serial console. So it is still best for
 people who have an adapter in the drawer, and reports are welcome.
 
 1. Do steps 1 to 3 (SSH stays enabled in the ASUS web interface).
-2. Connect the PC to a yellow LAN port. Unplug the blue WAN port.
+2. Connect the PC to a yellow LAN port with a cable. Unplug the blue WAN
+   port.
+   - **PC with one network port:** it is offline while it is plugged into
+     the router, so finish step 3 (the build) first.
+   - **PC with two ports** (for example a USB network adapter): leave one
+     on your home network and plug the other into the router. The port to
+     the router gets a 192.168.50.x address by itself. If your home
+     network uses 192.168.50.x as well, unplug the PC from it for the
+     installation.
+
+   The installer says which port it uses, and stops with an explanation
+   if the PC is not on the router's network.
 3. Look first; this changes nothing on the router:
 
        ./install-ssh.sh check
@@ -176,6 +187,12 @@ and before formatting the settings partition. It refuses, with the reason,
 if the stock firmware runs from the second firmware slot or the spare slot
 is empty; in both cases installing the stock firmware once more from the
 ASUS web interface should fix that.
+
+If it stops after OpenWrt has started (it says so), the settings
+partition is not set up yet and OpenWrt would forget its settings at the
+next restart. Finish with:
+
+    ./install-ssh.sh finish
 
 Then continue with step 6.
 
