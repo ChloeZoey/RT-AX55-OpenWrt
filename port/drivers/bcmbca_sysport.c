@@ -827,6 +827,15 @@ static int sp_probe(struct platform_device *pdev)
 	/* DSA raises the conduit's MTU by its tag length itself (1508 for the
 	 * 8-byte Realtek tag); do not reserve that room a second time */
 	ndev->max_mtu = SP_MAX_FRAME - VLAN_ETH_HLEN - ETH_FCS_LEN;
+	/*
+	 * The receive interrupt fires for nearly every frame otherwise (51000
+	 * a second measured at 865 Mbit/s).  After a poll that found work,
+	 * poll again from a timer up to twice before turning the interrupt
+	 * back on.  /sys/class/net/<port>/gro_flush_timeout (nanoseconds) and
+	 * napi_defer_hard_irqs change it; 0 in both is the old behaviour.
+	 */
+	ndev->gro_flush_timeout = 50000;
+	ndev->napi_defer_hard_irqs = 2;
 	netif_napi_add(ndev, &p->napi, sp_poll);
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 15, 0)
 	hrtimer_setup(&p->timer, sp_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);

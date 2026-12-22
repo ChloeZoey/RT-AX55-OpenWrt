@@ -43,6 +43,12 @@ static bool c41_rxcsum = true;
 module_param_named(rxcsum, c41_rxcsum, bool, 0644);
 static bool c41_txsg = true;
 module_param_named(txsg, c41_txsg, bool, 0444);
+/* transmit hand-off to the driver from the interface's own thread, so the
+ * core that routes a packet does not also carry it into the driver */
+static bool c41_txthread = true;
+module_param_named(txthread, c41_txthread, bool, 0644);
+#define C41_TXQ_HI	256	/* frames waiting: stop taking more */
+#define C41_TXQ_LO	64	/* ... and take more again */
 #define C41_RXQ_MAX	1024	/* frames waiting for the receive thread */
 
 /* ------------------------------------------------------------ old skb */
@@ -330,6 +336,10 @@ struct c41_ndev {			/* netdev_priv() of the real device */
 	struct napi_struct napi;
 	struct sk_buff_head rxq;
 	bool napi_added, napi_on;
+	/* transmit through a second NAPI instance (txthread) */
+	struct napi_struct napi_tx;
+	struct sk_buff_head txq;
+	unsigned long txq_full;		/* bit 0: we stopped the kernel's queues */
 };
 
 static const struct net_device_ops c41_netdev_ops;
@@ -463,11 +473,87 @@ static int c41_napi_poll(struct napi_struct *napi, int budget)
 	return done;
 }
 
+/* schedule from any context; from a thread a softirq raised here must not
+ * be left pending */
+static void c41_napi_kick(struct napi_struct *napi)
+{
+	if (in_task() && !irqs_disabled()) {
+		local_bh_disable();
+		napi_schedule(napi);
+		local_bh_enable();
+	} else {
+		napi_schedule(napi);
+	}
+}
+
+static bool c41_old_txq_stopped(struct c41_ndev *p, unsigned int q)
+{
+	/* the old code stops its queue by setting DRV_XOFF (bit 0) inline */
+	return q < p->txqs &&
+	       test_bit(0, &O(p->otxq + q * OSZ(netdev_queue), unsigned long,
+			      OF(netdev_queue, state)));
+}
+
+/* hand one frame to the driver; false: not taken, @skb is still ours */
+static bool c41_tx_one(struct net_device *dev, struct c41_ndev *p, struct sk_buff *skb)
+{
+	int (*fn)(void *, void *) = OLD_OP(p->odev, ndo_start_xmit);
+	unsigned int len = skb->len;
+	u8 *s;
+
+	s = fn ? c41_oskb_from_skb(skb, p->odev, 256) : NULL;
+	if (!s) {
+		DEV_STATS_INC(dev, tx_dropped);
+		dev_kfree_skb_any(skb);
+		return true;
+	}
+	if (fn(s, p->odev) != NETDEV_TX_OK) {
+		/* the old driver has stopped its queue and will wake it
+		 * through c41_netif_tx_wake_queue() */
+		c41_oskb_free(s);
+		return false;
+	}
+	dev_consume_skb_any(skb);
+	atomic64_inc(&p->tx_packets);
+	atomic64_add(len, &p->tx_bytes);
+	return true;
+}
+
+static int c41_napi_tx_poll(struct napi_struct *napi, int budget)
+{
+	struct c41_ndev *p = container_of(napi, struct c41_ndev, napi_tx);
+	struct net_device *dev = napi->dev;
+	struct sk_buff *skb;
+	int done = 0;
+
+	while (done < budget && (skb = skb_dequeue(&p->txq))) {
+		if (c41_old_txq_stopped(p, skb_get_queue_mapping(skb)) ||
+		    !c41_tx_one(dev, p, skb)) {
+			/* wait for the driver's wake-up, which schedules us */
+			skb_queue_head(&p->txq, skb);
+			napi_complete_done(napi, done);
+			/* the wake-up may have come before the frame was
+			 * back in the queue */
+			if (!c41_old_txq_stopped(p, skb_get_queue_mapping(skb)))
+				napi_schedule(napi);
+			return done;
+		}
+		done++;
+	}
+	if (skb_queue_len_lockless(&p->txq) <= C41_TXQ_LO &&
+	    test_and_clear_bit(0, &p->txq_full))
+		netif_tx_wake_all_queues(dev);
+	if (done < budget)
+		napi_complete_done(napi, done);
+	return done;
+}
+
 static void c41_napi_start(struct c41_ndev *p)
 {
 	if (!p->napi_added || p->napi_on)
 		return;
 	napi_enable(&p->napi);
+	napi_enable(&p->napi_tx);
 	WRITE_ONCE(p->napi_on, true);
 }
 
@@ -477,7 +563,10 @@ static void c41_napi_stop(struct c41_ndev *p)
 		return;
 	WRITE_ONCE(p->napi_on, false);
 	napi_disable(&p->napi);
+	napi_disable(&p->napi_tx);
 	skb_queue_purge(&p->rxq);
+	skb_queue_purge(&p->txq);
+	clear_bit(0, &p->txq_full);
 }
 
 static int c41_rx(u8 *s)
@@ -506,15 +595,7 @@ static int c41_rx(u8 *s)
 		return NET_RX_DROP;
 	}
 	skb_queue_tail(&p->rxq, skb);
-	if (in_task() && !irqs_disabled()) {
-		/* the driver's own thread: a softirq raised here must not
-		 * be left pending */
-		local_bh_disable();
-		napi_schedule(&p->napi);
-		local_bh_enable();
-	} else {
-		napi_schedule(&p->napi);
-	}
+	c41_napi_kick(&p->napi);
 	return NET_RX_SUCCESS;
 }
 
@@ -603,14 +684,8 @@ int c41_ndev_driver_open(struct net_device *dev)
 static netdev_tx_t c41_ndo_start_xmit(struct sk_buff *skb, struct net_device *dev)
 {
 	struct c41_ndev *p = netdev_priv(dev);
-	int (*fn)(void *, void *) = OLD_OP(p->odev, ndo_start_xmit);
 	unsigned int q = skb_get_queue_mapping(skb);
-	unsigned int len = skb->len;
-	u8 *s;
-	int r;
 
-	if (!fn)
-		goto drop;
 	/*
 	 * A frame that came in on this interface and is sent back out of it
 	 * (bridge hairpin mode, which OpenWrt turns on for access points):
@@ -619,29 +694,29 @@ static netdev_tx_t c41_ndo_start_xmit(struct sk_buff *skb, struct net_device *de
 	 * address as proof that the station moved away and drops the station.
 	 * The driver reports every new station with such a frame.
 	 */
-	if (skb->skb_iif == dev->ifindex)
-		goto drop;
-	s = c41_oskb_from_skb(skb, p->odev, 256);
-	if (!s)
-		goto drop;
-	r = fn(s, p->odev);
-	if (r != NETDEV_TX_OK) {
-		/* not taken: the old driver has stopped its queue and will
-		 * wake it through c41_netif_tx_wake_queue() */
-		c41_oskb_free(s);
-		return NETDEV_TX_BUSY;
+	if (skb->skb_iif == dev->ifindex) {
+		DEV_STATS_INC(dev, tx_dropped);
+		dev_kfree_skb_any(skb);
+		return NETDEV_TX_OK;
 	}
-	dev_consume_skb_any(skb);
-	atomic64_inc(&p->tx_packets);
-	atomic64_add(len, &p->tx_bytes);
-	/* the old code stops its queue by setting DRV_XOFF (bit 0) inline */
-	if (q < p->txqs &&
-	    test_bit(0, &O(p->otxq + q * OSZ(netdev_queue), unsigned long, OF(netdev_queue, state))))
+	/* frames already waiting go first, whatever the switch says now */
+	if (READ_ONCE(p->napi_on) && (c41_txthread || !skb_queue_empty_lockless(&p->txq))) {
+		skb_queue_tail(&p->txq, skb);
+		if (skb_queue_len_lockless(&p->txq) >= C41_TXQ_HI) {
+			set_bit(0, &p->txq_full);
+			netif_tx_stop_all_queues(dev);
+			/* the thread may have emptied the queue meanwhile */
+			if (skb_queue_len_lockless(&p->txq) <= C41_TXQ_LO &&
+			    test_and_clear_bit(0, &p->txq_full))
+				netif_tx_wake_all_queues(dev);
+		}
+		c41_napi_kick(&p->napi_tx);
+		return NETDEV_TX_OK;
+	}
+	if (!c41_tx_one(dev, p, skb))
+		return NETDEV_TX_BUSY;
+	if (c41_old_txq_stopped(p, q))
 		netif_tx_stop_queue(netdev_get_tx_queue(dev, q));
-	return NETDEV_TX_OK;
-drop:
-	DEV_STATS_INC(dev, tx_dropped);
-	dev_kfree_skb_any(skb);
 	return NETDEV_TX_OK;
 }
 
@@ -657,8 +732,10 @@ void c41_netif_tx_wake_queue(u8 *otxq)
 		return;
 	p = netdev_priv(dev);
 	q = (otxq - p->otxq) / OSZ(netdev_queue);
-	if (q < p->txqs)
+	if (q < p->txqs && !test_bit(0, &p->txq_full))
 		netif_tx_wake_queue(netdev_get_tx_queue(dev, q));
+	if (READ_ONCE(p->napi_on) && !skb_queue_empty_lockless(&p->txq))
+		c41_napi_kick(&p->napi_tx);
 }
 C41_EXPORT(netif_tx_wake_queue);
 
@@ -778,6 +855,7 @@ void *c41_alloc_netdev_mqs(int sizeof_priv, const char *name, unsigned char name
 	p = netdev_priv(dev);
 	p->txqs = txqs;
 	skb_queue_head_init(&p->rxq);
+	skb_queue_head_init(&p->txq);
 	if (c41_txsg) {
 		dev->hw_features |= NETIF_F_SG | NETIF_F_HW_CSUM;
 		dev->features |= NETIF_F_SG | NETIF_F_HW_CSUM;
@@ -822,6 +900,7 @@ C41_EXPORT(alloc_etherdev_mqs);
 static void c41_free_odev(struct c41_ndev *p)
 {
 	skb_queue_purge(&p->rxq);
+	skb_queue_purge(&p->txq);
 	kfree(p->odev);
 	kfree(p->otxq);
 	free_percpu(p->refcnt);
@@ -890,6 +969,7 @@ static int c41_register(u8 *odev, bool locked)
 		/* its own thread: the driver delivers from process context,
 		 * and a thread can run on another processor core */
 		netif_napi_add(dev, &p->napi, c41_napi_poll);
+		netif_napi_add(dev, &p->napi_tx, c41_napi_tx_poll);
 		netif_threaded_enable(dev);
 		p->napi_added = true;
 	}
