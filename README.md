@@ -63,8 +63,9 @@ privacy, see [docs/comparison.md](docs/comparison.md).
   traffic goes through the normal Linux network stack and uses more of
   the processor than stock does. Measured on one router with one TCP
   stream: about 900 Mbit/s routed between WAN and a wired client, and
-  roughly 350-750 Mbit/s to a 5 GHz laptop a few metres away, varying a
-  lot from run to run. The stock firmware was not measured for comparison.
+  roughly 350-750 Mbit/s to a 5 GHz laptop a few metres away, varying
+  from run to run; two such devices downloading at once shared about
+  600 Mbit/s. The stock firmware was not measured for comparison.
 - **Any boot of the stock firmware erases OpenWrt's settings** (stock
   reformats the partition they live in). Keep a settings backup.
 - Only firmware version **3.0.0.4.386_53370** has been used as the source

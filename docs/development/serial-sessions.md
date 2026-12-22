@@ -426,5 +426,23 @@ What the measurements say:
   the Ethernet interrupts to other cores by hand (one direction up to
   802, the other down to 626).
 
-Not measured: the stock firmware on the same bench, 2.4 GHz, several
-clients at once, and long runs with the second pass.
+Two clients (same day, a second 2x2 802.11ax station, a phone, next to
+the laptop; each alone then gave 480-700 Mbit/s down and 350-590 up):
+
+| Both at once, combined | Downlink OFDMA on (driver default) | Off |
+|---|---|---|
+| Download | 224-344, mostly about 240; the phone at times under 30 | 553, 681, 647, 608 live; 617, 678, 361, 665 after a restart with the new default |
+| Upload | - | 473-519 |
+
+The driver starts downlink OFDMA by itself once two 802.11ax stations are
+associated (`wl msched`: "DL policy: AUTO", `dlofdma_users min 2`).
+Setting the scheduler's policy to 0 stops that. The shim now does it at
+every start of an access point interface; `dlofdma=1` of `c41shim` leaves
+the driver's own choice (read when the interface is opened). The iovar's
+parameter block was taken from a kprobe on the shim's ioctl entry while
+the vendor's tool ran `msched policy 0` and `2`. The collapse was the
+same with `txthread` on and off, and the single-client spread seen
+earlier in the day was gone in these later runs.
+
+Not measured: the stock firmware on the same bench, 2.4 GHz, more than
+two clients, and long runs with the second pass.

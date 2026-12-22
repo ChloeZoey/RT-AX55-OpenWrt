@@ -34,5 +34,8 @@ kernel 6.18.67:
   with one TCP stream went from about 780 to about 900 Mbit/s on the test
   router. Each change has a switch; see
   `docs/development/serial-sessions.md`.
+- Downlink OFDMA is switched off (`dlofdma` of `c41shim` turns it back
+  on): with two Wi-Fi 6 devices downloading at once it cut their combined
+  speed from about 600 to about 250 Mbit/s.
 - Not yet run on hardware: `install.sh` end to end, `rtax55-boot-stock
   --openwrt`, ASUS's rescue mode as a way back.
