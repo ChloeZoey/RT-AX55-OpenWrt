@@ -16,6 +16,7 @@
  * management frames, external authentication) and scanning.  Station
  * mode connect/roam is not bridged.
  */
+#include <linux/unaligned.h>
 #include <linux/module.h>
 #include <linux/netdevice.h>
 #include <linux/etherdevice.h>
@@ -2709,6 +2710,43 @@ static void c41_chsw_work(struct work_struct *work)
 	wiphy_unlock(w);
 }
 
+/*
+ * Downlink OFDMA.  The driver turns it on by itself as soon as two 802.11ax
+ * stations are associated, and on this hardware that costs more than half
+ * of the combined download speed (measured with two 2x2 stations on 80 MHz:
+ * about 250 Mbit/s with it, 550-680 without).  The scheduler's policy 0
+ * switches it off; -1 is the driver's own choice.
+ *
+ * The parameter block of the "msched" iovar as the vendor's tool sends it
+ * for "policy <n>": 160 bytes, a 1 at offset 8, -1 at 9 (all bandwidths),
+ * the keyword at 13 and the value as 16 bits at 114.
+ */
+static bool c41_dlofdma;
+module_param_named(dlofdma, c41_dlofdma, bool, 0644);
+
+static void c41_set_dlofdma(struct net_device *dev)
+{
+	s16 policy = c41_dlofdma ? -1 : 0;
+	u8 *par, *buf;
+	int r;
+
+	if (!c41_iovar_setbuf)
+		return;
+	par = kzalloc(160, GFP_KERNEL);
+	buf = kzalloc(256, GFP_KERNEL);
+	if (par && buf) {
+		par[8] = 1;
+		memset(par + 9, 0xff, 4);
+		memcpy(par + 13, "policy", 6);
+		put_unaligned_le16(policy, par + 114);
+		r = c41_iovar_setbuf(c41_odev_of(dev), "msched", par, 160, buf, 256, NULL);
+		if (r)
+			pr_debug("c41shim: %s: msched policy %d: %d\n", dev->name, policy, r);
+	}
+	kfree(par);
+	kfree(buf);
+}
+
 /* after the driver brought the radio up: its band tables are final */
 void c41_cfg_netdev_sync(struct net_device *dev)
 {
@@ -2717,6 +2755,8 @@ void c41_cfg_netdev_sync(struct net_device *dev)
 	if (!wdev)
 		return;
 	c41_sync_chan_flags(cw_of(wdev->wiphy));
+	if (wdev->iftype == NL80211_IFTYPE_AP)
+		c41_set_dlofdma(dev);
 	/*
 	 * Opening the interface makes the driver resume the last network it
 	 * ran, on its old channel and with nobody managing it, until hostapd
