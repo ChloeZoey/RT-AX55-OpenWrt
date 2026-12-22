@@ -28,5 +28,11 @@ kernel 6.18.67:
   corrected at every start, not only after an upgrade.
 - The transmit power shown is the radio's real target on the current
   channel, no longer the 31 dBm ceiling.
+- Speed work in the Ethernet driver and the Wi-Fi layer (checksums folded
+  into the receive copies, GRO for Wi-Fi, Wi-Fi transmit from its own
+  thread, deferred Ethernet receive interrupts). Routed WAN-to-LAN speed
+  with one TCP stream went from about 780 to about 900 Mbit/s on the test
+  router. Each change has a switch; see
+  `docs/development/serial-sessions.md`.
 - Not yet run on hardware: `install.sh` end to end, `rtax55-boot-stock
   --openwrt`, ASUS's rescue mode as a way back.

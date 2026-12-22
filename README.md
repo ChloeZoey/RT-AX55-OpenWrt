@@ -59,9 +59,12 @@ privacy, see [docs/comparison.md](docs/comparison.md).
   (`dfsoffload` module parameter): on one test the access point came up
   on channel 100 after the 60 s radar check, but its reaction to a real
   radar signal has never been tested, so it stays off.
-- **Wi-Fi speed** is limited: the vendor's packet accelerators do not
-  exist here, so all traffic goes through the normal Linux network stack.
-  One laptop measured roughly 80 Mbit/s up and 130 Mbit/s down in testing.
+- **Speed**: the vendor's packet accelerators do not exist here, so all
+  traffic goes through the normal Linux network stack and uses more of
+  the processor than stock does. Measured on one router with one TCP
+  stream: about 900 Mbit/s routed between WAN and a wired client, and
+  roughly 350-750 Mbit/s to a 5 GHz laptop a few metres away, varying a
+  lot from run to run. The stock firmware was not measured for comparison.
 - **Any boot of the stock firmware erases OpenWrt's settings** (stock
   reformats the partition they live in). Keep a settings backup.
 - Only firmware version **3.0.0.4.386_53370** has been used as the source

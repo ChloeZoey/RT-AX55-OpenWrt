@@ -27,8 +27,8 @@ In the tables, 🟢 marks the better side of a row, 🔴 the worse one, and
 
 | | Stock ASUS | This port |
 |---|---|---|
-| Wi-Fi speed | 🟢 full AX1800 rates, using the vendor's packet accelerators | 🔴 limited: about 80 Mbit/s up and 130 Mbit/s down on one laptop |
-| Wired routing speed | 🟢 accelerated | 🔴 not measured; expect less than stock for the same reason |
+| Wi-Fi speed | 🟢 full AX1800 rates, using the vendor's packet accelerators | 🔴 no accelerators: roughly 350-750 Mbit/s to one 5 GHz laptop, varying from run to run; stock not measured for comparison |
+| Wired routing speed | 🟢 accelerated | ⚪ about 900 Mbit/s through NAT with one TCP stream, at high processor load; stock not measured for comparison |
 | 5 GHz channels | 🟢 all, including radar (DFS) channels | 🔴 36-48 and 149-165; radar channels experimental and off |
 | Wi-Fi security modes | ⚪ WPA2, WPA3, mixed, WPS | ⚪ WPA2, WPA3, mixed; no WPS |
 | Mesh | 🟢 AiMesh | 🔴 none (OpenWrt's own mesh options are untested here) |

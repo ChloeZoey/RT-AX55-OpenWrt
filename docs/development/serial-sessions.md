@@ -375,3 +375,56 @@ an upgrade are moved over (first by a uci-defaults script, since replaced by
 Confirmed on the router the same day: after `sysupgrade` the devices are
 `wan` and `eth1`, `network.wan`/`wan6` point at `wan`, internet works, and
 LuCI's port status and the RT-AX55 page and overview box display correctly.
+
+Speed work (2026-12-22, iperf3, one TCP stream, 10 s runs; the WAN host
+and the LAN host are two network ports of one PC, the Wi-Fi client is a
+2x2 laptop on 5 GHz, 80 MHz, about -42 dBm). "Before" is the image of
+2026-12-17, measured the same day.
+
+| Path | Before | First pass | Second pass |
+|---|---|---|---|
+| WAN host through NAT to LAN host | 784 | 929 | 876-904 (live setting, before the build) |
+| LAN host through NAT to WAN host | 776 | 844 | 848-927 (live setting, before the build) |
+| LAN host to router | 865 | 842 | 937 |
+| Router to LAN host | 676 | 755 | 759 |
+| WAN host through NAT to 5 GHz client | - | 472-501 | 297-776, average of 23 runs about 505 |
+| 5 GHz client through NAT to WAN host | - | 394-633 | 236-593 |
+
+All in Mbit/s. What the passes are:
+
+- First pass: the checksum is computed while a received frame is copied
+  (Ethernet: `rxcsum` of `bcmbca_sysport`; Wi-Fi: `rxcsum` of `c41shim`),
+  Wi-Fi receive goes through GRO on a NAPI thread (`rxgro`), Wi-Fi
+  transmit takes scattered packets and fills in checksums during its one
+  copy (`txsg`), and the Ethernet driver touches its ring registers once
+  per batch and reclaims sent frames before it reports a full ring.
+- Second pass: Wi-Fi frames to send are queued and handed to the driver
+  from a second NAPI thread (`txthread`); the Ethernet ports poll again
+  from a timer before turning the receive interrupt back on
+  (`gro_flush_timeout` 50000, `napi_defer_hard_irqs` 2 in
+  `/sys/class/net/<port>/`).
+
+What the measurements say:
+
+- Before, one core sat at 90-96 % in every wired test, almost all of it
+  interrupt and softirq time, with up to 51000 receive interrupts a
+  second. With the deferral the same paths leave that core at 55-87 %,
+  and the wired figures are close to what the gigabit links carry.
+- Wi-Fi download on the first pass was processor-bound: the core that
+  routed the packets also carried them into the driver and sat at
+  97-100 %. With `txthread` no core is above about 50 %. The speed did
+  not rise by a clear amount: switching `txthread` on and off in
+  alternation gave averages of 462 and 425 Mbit/s over six runs each,
+  with single runs between 339 and 582 either way, so the difference is
+  inside the spread.
+- That spread is the radio side. During a 535 Mbit/s run the driver
+  reported 1197 Mbit/s link rate, 36 % air time, about 1.4 % retries and
+  no dropped frames; the netdev, softnet and IP drop counters of the
+  router did not move. Keeping the Wi-Fi threads off the core that
+  serves Ethernet changed nothing measurable.
+- Tried and left off: software flow offloading (no difference), moving
+  the Ethernet interrupts to other cores by hand (one direction up to
+  802, the other down to 626).
+
+Not measured: the stock firmware on the same bench, 2.4 GHz, several
+clients at once, and long runs with the second pass.
