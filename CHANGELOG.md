@@ -3,7 +3,7 @@
 Versions of this port (see `docs/updating.md`, "Versions"). They are
 separate from OpenWrt's and ASUS's version numbers.
 
-## 0.1.0 (not yet tagged)
+## 0.1.0 (2026-12-28)
 
 First numbered version. State on 2026-12-22, on OpenWrt `main` r39419,
 kernel 6.18.67:
