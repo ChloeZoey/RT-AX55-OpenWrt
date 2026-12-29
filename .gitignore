@@ -12,6 +12,7 @@
 !/build.sh
 !/install.sh
 !/install-ssh.sh
+!/.github/
 !/docs/
 !/port/
 !/tools/
